@@ -54,8 +54,8 @@ jobs:
       - name: Deploy and check database
         shell: bash
         run: |
-          args=()
+          args=(--environment preview)
           if [[ "$GITHUB_EVENT_NAME" != "pull_request" ]]; then args+=(--prod); fi
           url=$(npx --yes vercel@latest deploy --yes --token "$VERCEL_TOKEN" "${args[@]}")
           echo "Deployment $url" >> "$GITHUB_STEP_SUMMARY"
-          curl -fsS --retry 3 "$url/api/health" | grep -q '"ok":true'
+          npx --yes vercel@latest curl /api/health --deployment "$url" --token "$VERCEL_TOKEN" | grep -q '"ok":true'
