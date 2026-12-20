@@ -20,22 +20,24 @@ jobs:
       DATABASE_URL: postgresql://postgres:local_ci@127.0.0.1:5432/postgres
       HUSKY: '0'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
       - run: npm ci
       - run: npm run generate && npm run migrate && npm run seed
+      - run: node scripts/local.mjs --check
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      - run: npx tsx tests/moderation.local.ts
       - run: npm run build
   deploy:
     needs: verify
-    if: vars.DEPLOY_ENABLED == 'true' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository || github.ref == 'refs/heads/main')
+    if: vars.DEPLOY_ENABLED == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    environment: ${{ github.event_name == 'pull_request' && 'preview' || 'production' }}
+    environment: preview
     concurrency: deploy-${{ github.ref }}
     env:
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
@@ -43,8 +45,8 @@ jobs:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       HUSKY: '0'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
       - run: npm ci
@@ -55,7 +57,6 @@ jobs:
         shell: bash
         run: |
           args=(--environment preview)
-          if [[ "$GITHUB_EVENT_NAME" != "pull_request" ]]; then args+=(--prod); fi
           url=$(npx --yes vercel@latest deploy --yes --token "$VERCEL_TOKEN" "${args[@]}")
           echo "Deployment $url" >> "$GITHUB_STEP_SUMMARY"
           npx --yes vercel@latest curl /api/health --deployment "$url" --token "$VERCEL_TOKEN" | grep -q '"ok":true'

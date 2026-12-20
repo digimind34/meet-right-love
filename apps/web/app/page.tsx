@@ -16,19 +16,23 @@ export default async function Home({
       </main>
     );
   const { user, step } = await identity(await client(true));
+  let active = false;
   if (user && step === "dashboard")
-    await db.user.upsert({
-      where: { authId: user.id },
-      create: {
-        authId: user.id,
-        emailProof: user.email_confirmed_at,
-        phoneProof: user.phone_confirmed_at,
-      },
-      update: {
-        emailProof: user.email_confirmed_at,
-        phoneProof: user.phone_confirmed_at,
-      },
-    });
+    active =
+      (
+        await db.user.upsert({
+          where: { authId: user.id },
+          create: {
+            authId: user.id,
+            emailProof: user.email_confirmed_at,
+            phoneProof: user.phone_confirmed_at,
+          },
+          update: {
+            emailProof: user.email_confirmed_at,
+            phoneProof: user.phone_confirmed_at,
+          },
+        })
+      ).status === "active";
   return (
     <main>
       <header>
@@ -52,6 +56,7 @@ export default async function Home({
         </aside>
         <Panel
           step={step}
+          active={active}
           mode={mode}
           notice={notice}
           enrolled={!!user?.factors?.some((f) => f.status === "verified")}

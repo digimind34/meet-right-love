@@ -1,4 +1,4 @@
-import type { allowedEvents } from "@mrl/shared";
+import { allowedEvents } from "@mrl/shared";
 export async function track(event: (typeof allowedEvents)[number]) {
   const key = process.env.NEXT_PUBLIC_POSTHOG_KEY;
   if (!key) return;
@@ -13,7 +13,7 @@ export async function track(event: (typeof allowedEvents)[number]) {
       ip: false,
       disable_surveys: true,
       before_send: (e) =>
-        e
+        e && allowedEvents.some((name) => name === e.event)
           ? {
               ...e,
               properties: { distinct_id: e.properties.distinct_id, token: key },

@@ -14,11 +14,13 @@ export default function Panel({
   mode,
   notice,
   enrolled,
+  active,
 }: {
   step: string;
   mode?: string;
   notice?: string;
   enrolled: boolean;
+  active: boolean;
 }) {
   const [qr, setQr] = useState(""),
     [pending, start] = useTransition();
@@ -134,10 +136,16 @@ export default function Panel({
           {view === "dashboard" && (
             <>
               <Avatar name="Member" />
-              <h3>No matches yet</h3>
+              <h3>{active ? "Your profile is ready" : "No matches yet"}</h3>
+              <a href="/onboarding">
+                {active ? "Profile & verification →" : "Set up my profile →"}
+              </a>
+              <a href="/discover">Discover</a>
+              <a href="/safety">Safety centre</a>
               <p>
-                Your email and phone are confirmed. Your profile is private
-                until onboarding is complete.
+                Your email and phone are confirmed.{" "}
+                {!active &&
+                  "Your profile stays private until onboarding is complete."}
               </p>
               {enrolled
                 ? button("disable", "Disable authenticator", true)
