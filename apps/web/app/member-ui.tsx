@@ -69,6 +69,8 @@ async function request(op?: string, data?: unknown) {
   const payload = await res.json();
   if (data instanceof FormData && res.status === 503)
     throw Error("Photo screening unavailable. Nothing was published.");
+  if (res.status === 503)
+    throw Error("Temporarily unavailable. Please retry in a few seconds.");
   if (!res.ok || payload.error)
     throw Error(payload.error || "Please sign in again.");
   return payload;
@@ -548,8 +550,8 @@ export default function Member({
               {a?.local && (
                 <>
                   <p>
-                    Local test mode. Personal uploads stay blocked until
-                    screening is configured.
+                    Test mode. Personal uploads stay blocked until screening is
+                    configured.
                   </p>
                   <button className="secondary" onClick={() => addPhoto(true)}>
                     Add sample illustration
@@ -647,7 +649,7 @@ export default function Member({
       {step === 8 && (
         <>
           {a?.local && (
-            <p className="notice">Local simulation · no real identity checks</p>
+            <p className="notice">Simulation · no real identity checks</p>
           )}
           <a className="primary" href="/discover">
             Continue without more checks →
@@ -729,7 +731,7 @@ export default function Member({
                         run(async () => setCode((await request("demo")).code))
                       }
                     >
-                      Generate local partner code
+                      Generate test partner code
                     </button>
                   )}
                   <button

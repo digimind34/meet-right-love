@@ -26,9 +26,12 @@ import {
 import { upload, object } from "../../../moderation";
 import { limit, origin } from "../../../lib";
 const reply = (data: unknown, status = 200) =>
-  Response.json(data, {
+  Response.json(status === 503 ? {} : data, {
     status,
-    headers: { "Cache-Control": "private, no-store" },
+    headers: {
+      "Cache-Control": "private, no-store",
+      ...(status === 503 ? { "Retry-After": "5" } : {}),
+    },
   });
 const closed = () =>
   reply({ error: "We couldn't complete that safely. Please try again." }, 503);

@@ -1,3 +1,4 @@
+import { sandbox, fixture } from "./sandbox";
 import { PrismaClient, Prisma } from "@prisma/client";
 import { db } from "@mrl/db";
 import { client, identity } from "./lib";
@@ -10,11 +11,17 @@ export function members() {
   }));
 }
 export const local = () =>
-  process.env.LOCAL_SIMULATION === "1" &&
-  !process.env.VERCEL &&
-  process.env.SUPABASE_URL === "http://127.0.0.1:54321" &&
-  new URL(process.env.MEMBER_DATABASE_URL!).hostname === "127.0.0.1";
+  sandbox() ||
+  (process.env.LOCAL_SIMULATION === "1" &&
+    !process.env.VERCEL &&
+    process.env.SUPABASE_URL === "http://127.0.0.1:54321" &&
+    new URL(process.env.MEMBER_DATABASE_URL!).hostname === "127.0.0.1");
 export async function current() {
+  const demo = await fixture();
+  if (demo) {
+    if (!["active", "onboarding"].includes(demo.status)) throw Error();
+    return demo;
+  }
   const { user, step } = await identity(await client(true));
   if (!user || step !== "dashboard") throw Error();
   const account = await db.user.findUniqueOrThrow({
@@ -35,7 +42,7 @@ export async function privacy(id: string, body: object) {
         body: raw,
         headers: { "x-signature": signature },
         cache: "no-store",
-        signal: AbortSignal.timeout(1500),
+        signal: AbortSignal.timeout(3000),
         redirect: "error",
       });
       if (!response.ok) throw Error();
