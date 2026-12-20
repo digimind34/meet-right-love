@@ -1,0 +1,62 @@
+import { db } from "@mrl/db";
+import { client, identity } from "../lib";
+import Panel from "./panel";
+export const dynamic = "force-dynamic";
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{ mode?: string; notice?: string }>;
+}) {
+  const { mode, notice } = await searchParams;
+  if (!process.env.SUPABASE_URL)
+    return (
+      <main>
+        <h1>Meet Right Love</h1>
+        <p>Account services are unavailable.</p>
+      </main>
+    );
+  const { user, step } = await identity(await client(true));
+  if (user && step === "dashboard")
+    await db.user.upsert({
+      where: { authId: user.id },
+      create: {
+        authId: user.id,
+        emailProof: user.email_confirmed_at,
+        phoneProof: user.phone_confirmed_at,
+      },
+      update: {
+        emailProof: user.email_confirmed_at,
+        phoneProof: user.phone_confirmed_at,
+      },
+    });
+  return (
+    <main>
+      <header>
+        <b>♡</b> Meet Right Love
+      </header>
+      <div className="gridder">
+        <aside>
+          <small>GREATER TORONTO AREA</small>
+          <h1>
+            Shared faith.
+            <br />
+            <em>Real connection.</em>
+          </h1>
+          <p>
+            Find someone who shares your values across Toronto's Nigerian
+            Christian community.
+          </p>
+          <div className="ornament" aria-hidden="true">
+            ♡<span>♡</span>
+          </div>
+        </aside>
+        <Panel
+          step={step}
+          mode={mode}
+          notice={notice}
+          enrolled={!!user?.factors?.some((f) => f.status === "verified")}
+        />
+      </div>
+    </main>
+  );
+}

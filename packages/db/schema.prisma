@@ -1,0 +1,387 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                          String             @id @default(uuid()) @db.Uuid
+  createdAt                   DateTime           @default(now())
+  authId                      String             @unique
+  status                      String             @default("onboarding")
+  dob                         DateTime?
+  phoneProof                  String?
+  emailProof                  String?
+  hideChurch                  Boolean            @default(true)
+  consentVersion              String?
+  relProfileuserId            Profile?           @relation("ProfileuserId")
+  relChurchAffiliationuserId  ChurchAffiliation? @relation("ChurchAffiliationuserId")
+  relMediaownerId             Media[]            @relation("MediaownerId")
+  relVerificationuserId       Verification[]     @relation("VerificationuserId")
+  relVouchgiverId             Vouch[]            @relation("VouchgiverId")
+  relVouchrecipientId         Vouch[]            @relation("VouchrecipientId")
+  relLikeactorId              Like[]             @relation("LikeactorId")
+  relLiketargetId             Like[]             @relation("LiketargetId")
+  relBlockactorId             Block[]            @relation("BlockactorId")
+  relBlocktargetId            Block[]            @relation("BlocktargetId")
+  relMatchmemberA             Match[]            @relation("MatchmemberA")
+  relMatchmemberB             Match[]            @relation("MatchmemberB")
+  relMessagesenderId          Message[]          @relation("MessagesenderId")
+  relCallinitiatorId          Call[]             @relation("CallinitiatorId")
+  relReportreporterId         Report[]           @relation("ReportreporterId")
+  relReportsubjectId          Report[]           @relation("ReportsubjectId")
+  relStaffActionstaffId       StaffAction[]      @relation("StaffActionstaffId")
+  relBehavioralScoreuserId    BehavioralScore[]  @relation("BehavioralScoreuserId")
+  relSubscriptionuserId       Subscription[]     @relation("SubscriptionuserId")
+  relBoostuserId              Boost[]            @relation("BoostuserId")
+  relShareDateRecordcreatorId ShareDateRecord[]  @relation("ShareDateRecordcreatorId")
+  relMeetFeedbackuserId       MeetFeedback[]     @relation("MeetFeedbackuserId")
+  relNotificationuserId       Notification[]     @relation("NotificationuserId")
+  relDeviceuserId             Device[]           @relation("DeviceuserId")
+}
+
+model Profile {
+  id                          String                                @id @default(uuid()) @db.Uuid
+  createdAt                   DateTime                              @default(now())
+  userId                      String                                @unique @db.Uuid
+  userIdRef                   User                                  @relation("ProfileuserId", fields: [userId], references: [id])
+  displayName                 String
+  gender                      String
+  preferences                 Json
+  city                        String
+  location                    Unsupported("geography(Point,4326)")?
+  denominationId              String                                @db.Uuid
+  denominationIdRef           Denomination                          @relation("ProfiledenominationId", fields: [denominationId], references: [id])
+  prompts                     Json
+  publishedAt                 DateTime?
+  relProfileInterestprofileId ProfileInterest[]                     @relation("ProfileInterestprofileId")
+  relProfileIntentprofileId   ProfileIntent[]                       @relation("ProfileIntentprofileId")
+  relPhotoprofileId           Photo[]                               @relation("PhotoprofileId")
+}
+
+model ChurchAffiliation {
+  id         String   @id @default(uuid()) @db.Uuid
+  createdAt  DateTime @default(now())
+  userId     String   @unique @db.Uuid
+  userIdRef  User     @relation("ChurchAffiliationuserId", fields: [userId], references: [id])
+  ciphertext Bytes
+  nonce      Bytes
+  wrappedKey Bytes
+  keyVersion Int
+}
+
+model Denomination {
+  id                       String    @id @default(uuid()) @db.Uuid
+  createdAt                DateTime  @default(now())
+  relProfiledenominationId Profile[] @relation("ProfiledenominationId")
+  slug                     String    @unique
+}
+
+model Interest {
+  id                           String            @id @default(uuid()) @db.Uuid
+  createdAt                    DateTime          @default(now())
+  slug                         String            @unique
+  relProfileInterestinterestId ProfileInterest[] @relation("ProfileInterestinterestId")
+}
+
+model Intent {
+  id                       String          @id @default(uuid()) @db.Uuid
+  createdAt                DateTime        @default(now())
+  slug                     String          @unique
+  relProfileIntentintentId ProfileIntent[] @relation("ProfileIntentintentId")
+}
+
+model ProfileInterest {
+  id            String   @id @default(uuid()) @db.Uuid
+  createdAt     DateTime @default(now())
+  profileId     String   @db.Uuid
+  profileIdRef  Profile  @relation("ProfileInterestprofileId", fields: [profileId], references: [id])
+  interestId    String   @db.Uuid
+  interestIdRef Interest @relation("ProfileInterestinterestId", fields: [interestId], references: [id])
+
+  @@unique([profileId, interestId])
+}
+
+model ProfileIntent {
+  id           String   @id @default(uuid()) @db.Uuid
+  createdAt    DateTime @default(now())
+  profileId    String   @db.Uuid
+  profileIdRef Profile  @relation("ProfileIntentprofileId", fields: [profileId], references: [id])
+  intentId     String   @db.Uuid
+  intentIdRef  Intent   @relation("ProfileIntentintentId", fields: [intentId], references: [id])
+
+  @@unique([profileId, intentId])
+}
+
+model Photo {
+  id           String   @id @default(uuid()) @db.Uuid
+  createdAt    DateTime @default(now())
+  profileId    String   @db.Uuid
+  profileIdRef Profile  @relation("PhotoprofileId", fields: [profileId], references: [id])
+  mediaId      String   @unique @db.Uuid
+  mediaIdRef   Media    @relation("PhotomediaId", fields: [mediaId], references: [id])
+  position     Int
+
+  @@unique([profileId, position])
+}
+
+model Media {
+  id                         String             @id @default(uuid()) @db.Uuid
+  createdAt                  DateTime           @default(now())
+  relPhotomediaId            Photo?             @relation("PhotomediaId")
+  ownerId                    String             @db.Uuid
+  ownerIdRef                 User               @relation("MediaownerId", fields: [ownerId], references: [id])
+  purpose                    String
+  objectKey                  String             @unique
+  digest                     String
+  state                      String             @default("pending")
+  relModerationReviewmediaId ModerationReview[] @relation("ModerationReviewmediaId")
+  relMessagemediaId          Message?           @relation("MessagemediaId")
+}
+
+model ModerationReview {
+  id         String   @id @default(uuid()) @db.Uuid
+  createdAt  DateTime @default(now())
+  mediaId    String   @db.Uuid
+  mediaIdRef Media    @relation("ModerationReviewmediaId", fields: [mediaId], references: [id])
+  reason     String
+  decision   String
+}
+
+model Verification {
+  id          String    @id @default(uuid()) @db.Uuid
+  createdAt   DateTime  @default(now())
+  userId      String    @db.Uuid
+  userIdRef   User      @relation("VerificationuserId", fields: [userId], references: [id])
+  type        String
+  badge       String?
+  status      String
+  providerRef String?
+  expiresAt   DateTime?
+}
+
+model Vouch {
+  id             String   @id @default(uuid()) @db.Uuid
+  createdAt      DateTime @default(now())
+  giverId        String   @db.Uuid
+  giverIdRef     User     @relation("VouchgiverId", fields: [giverId], references: [id])
+  recipientId    String   @db.Uuid
+  recipientIdRef User     @relation("VouchrecipientId", fields: [recipientId], references: [id])
+  active         Boolean  @default(true)
+
+  @@unique([giverId, recipientId])
+}
+
+model PartnerRedemption {
+  id        String   @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now())
+  digest    String   @unique
+}
+
+model Like {
+  id          String   @id @default(uuid()) @db.Uuid
+  createdAt   DateTime @default(now())
+  actorId     String   @db.Uuid
+  actorIdRef  User     @relation("LikeactorId", fields: [actorId], references: [id])
+  targetId    String   @db.Uuid
+  targetIdRef User     @relation("LiketargetId", fields: [targetId], references: [id])
+  decision    String
+
+  @@unique([actorId, targetId])
+}
+
+model Block {
+  id          String   @id @default(uuid()) @db.Uuid
+  createdAt   DateTime @default(now())
+  actorId     String   @db.Uuid
+  actorIdRef  User     @relation("BlockactorId", fields: [actorId], references: [id])
+  targetId    String   @db.Uuid
+  targetIdRef User     @relation("BlocktargetId", fields: [targetId], references: [id])
+
+  @@unique([actorId, targetId])
+}
+
+model Match {
+  id                        String            @id @default(uuid()) @db.Uuid
+  createdAt                 DateTime          @default(now())
+  memberA                   String            @db.Uuid
+  memberARef                User              @relation("MatchmemberA", fields: [memberA], references: [id])
+  memberB                   String            @db.Uuid
+  memberBRef                User              @relation("MatchmemberB", fields: [memberB], references: [id])
+  state                     String            @default("active")
+  relConversationmatchId    Conversation?     @relation("ConversationmatchId")
+  relShareDateRecordmatchId ShareDateRecord[] @relation("ShareDateRecordmatchId")
+  relMeetFeedbackmatchId    MeetFeedback[]    @relation("MeetFeedbackmatchId")
+
+  @@unique([memberA, memberB])
+}
+
+model Conversation {
+  id                       String    @id @default(uuid()) @db.Uuid
+  createdAt                DateTime  @default(now())
+  matchId                  String    @unique @db.Uuid
+  matchIdRef               Match     @relation("ConversationmatchId", fields: [matchId], references: [id])
+  relMessageconversationId Message[] @relation("MessageconversationId")
+  relCallconversationId    Call[]    @relation("CallconversationId")
+}
+
+model Message {
+  id                String       @id @default(uuid()) @db.Uuid
+  createdAt         DateTime     @default(now())
+  conversationId    String       @db.Uuid
+  conversationIdRef Conversation @relation("MessageconversationId", fields: [conversationId], references: [id])
+  senderId          String       @db.Uuid
+  senderIdRef       User         @relation("MessagesenderId", fields: [senderId], references: [id])
+  clientId          String
+  ciphertext        Bytes?
+  mediaId           String?      @unique @db.Uuid
+  mediaIdRef        Media?       @relation("MessagemediaId", fields: [mediaId], references: [id])
+  moderation        String
+  readAt            DateTime?
+
+  @@unique([senderId, clientId])
+}
+
+model Call {
+  id                String       @id @default(uuid()) @db.Uuid
+  createdAt         DateTime     @default(now())
+  conversationId    String       @db.Uuid
+  conversationIdRef Conversation @relation("CallconversationId", fields: [conversationId], references: [id])
+  initiatorId       String       @db.Uuid
+  initiatorIdRef    User         @relation("CallinitiatorId", fields: [initiatorId], references: [id])
+  room              String
+  consent           Json
+  state             String
+  endedAt           DateTime?
+}
+
+model Report {
+  id                     String        @id @default(uuid()) @db.Uuid
+  createdAt              DateTime      @default(now())
+  reporterId             String        @db.Uuid
+  reporterIdRef          User          @relation("ReportreporterId", fields: [reporterId], references: [id])
+  subjectId              String        @db.Uuid
+  subjectIdRef           User          @relation("ReportsubjectId", fields: [subjectId], references: [id])
+  evidence               String?
+  severity               Int
+  state                  String
+  relStaffActionreportId StaffAction[] @relation("StaffActionreportId")
+}
+
+model StaffAction {
+  id          String   @id @default(uuid()) @db.Uuid
+  createdAt   DateTime @default(now())
+  reportId    String   @db.Uuid
+  reportIdRef Report   @relation("StaffActionreportId", fields: [reportId], references: [id])
+  staffId     String   @db.Uuid
+  staffIdRef  User     @relation("StaffActionstaffId", fields: [staffId], references: [id])
+  reason      String
+  decision    String
+}
+
+model BehavioralScore {
+  id         String   @id @default(uuid()) @db.Uuid
+  createdAt  DateTime @default(now())
+  userId     String   @db.Uuid
+  userIdRef  User     @relation("BehavioralScoreuserId", fields: [userId], references: [id])
+  factors    Json
+  sampleSize Int
+  windowDays Int
+  version    Int
+  score      Float
+}
+
+model Subscription {
+  id          String   @id @default(uuid()) @db.Uuid
+  createdAt   DateTime @default(now())
+  userId      String   @db.Uuid
+  userIdRef   User     @relation("SubscriptionuserId", fields: [userId], references: [id])
+  providerRef String   @unique
+  plan        String
+  state       String
+  validUntil  DateTime
+}
+
+model Boost {
+  id        String    @id @default(uuid()) @db.Uuid
+  createdAt DateTime  @default(now())
+  userId    String    @db.Uuid
+  userIdRef User      @relation("BoostuserId", fields: [userId], references: [id])
+  credits   Int
+  start     DateTime?
+  end       DateTime?
+}
+
+model PaymentEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  createdAt   DateTime @default(now())
+  providerRef String   @unique
+}
+
+model ShareDateRecord {
+  id           String    @id @default(uuid()) @db.Uuid
+  createdAt    DateTime  @default(now())
+  creatorId    String    @db.Uuid
+  creatorIdRef User      @relation("ShareDateRecordcreatorId", fields: [creatorId], references: [id])
+  matchId      String    @db.Uuid
+  matchIdRef   Match     @relation("ShareDateRecordmatchId", fields: [matchId], references: [id])
+  snapshot     Bytes
+  tokenDigest  String    @unique
+  expiresAt    DateTime
+  revokedAt    DateTime?
+}
+
+model MeetFeedback {
+  id         String   @id @default(uuid()) @db.Uuid
+  createdAt  DateTime @default(now())
+  userId     String   @db.Uuid
+  userIdRef  User     @relation("MeetFeedbackuserId", fields: [userId], references: [id])
+  matchId    String   @db.Uuid
+  matchIdRef Match    @relation("MeetFeedbackmatchId", fields: [matchId], references: [id])
+  response   String
+
+  @@unique([userId, matchId])
+}
+
+model Notification {
+  id        String   @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now())
+  userId    String   @db.Uuid
+  userIdRef User     @relation("NotificationuserId", fields: [userId], references: [id])
+  type      String
+  resource  String
+  state     String
+  dedup     String   @unique
+}
+
+model Device {
+  id          String    @id @default(uuid()) @db.Uuid
+  createdAt   DateTime  @default(now())
+  userId      String    @db.Uuid
+  userIdRef   User      @relation("DeviceuserId", fields: [userId], references: [id])
+  token       Bytes
+  platform    String
+  preferences Json
+  revokedAt   DateTime?
+}
+
+model Outbox {
+  id          String    @id @default(uuid()) @db.Uuid
+  createdAt   DateTime  @default(now())
+  dedup       String    @unique
+  payload     Json
+  attempts    Int       @default(0)
+  leaseUntil  DateTime?
+  deliveredAt DateTime?
+}
+
+model RateBucket {
+  id        String   @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now())
+  key       String   @unique
+  hits      Int
+  expiresAt DateTime
+}
