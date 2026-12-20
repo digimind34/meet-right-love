@@ -1,0 +1,47 @@
+{
+  "name": "meet-right-love",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "prepare": "husky",
+    "generate": "prisma generate --schema packages/db/schema.prisma",
+    "migrate": "prisma migrate deploy --schema packages/db/schema.prisma",
+    "seed": "tsx packages/db/seed.ts",
+    "dev": "npm run dev -w web",
+    "build": "npm run generate && npm run build -w web",
+    "lint": "eslint apps packages",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "format": "prettier --write ."
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.3",
+    "@sentry/nextjs": "^11.28.0",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.1",
+    "@tailwindcss/postcss": "^4.3.5",
+    "next": "^16.5.3",
+    "pino": "^10.4.0",
+    "posthog-js": "^1.467.2",
+    "prisma": "^6.19.3",
+    "react": "19.2",
+    "react-dom": "19.2",
+    "tailwindcss": "^4.3.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^9.39.5",
+    "husky": "^9.1.7",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0"
+  }
+}

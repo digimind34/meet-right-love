@@ -1,0 +1,167 @@
+@import "tailwindcss";
+:root {
+  color-scheme: dark;
+  --bg: #121b1a;
+  --ink: #fff8ee;
+  --peach: #ffba99;
+  --panel: #1c2a28;
+  --unit: 8px;
+  --display: Georgia, serif;
+  font: 16px/1.55 system-ui;
+}
+body {
+  background:
+    radial-gradient(ellipse at 15% 90%, #24413b, transparent 60%), var(--bg);
+  color: var(--ink);
+  min-height: 100vh;
+}
+main {
+  max-width: 1200px;
+  margin: auto;
+  padding: 4vh 6vw;
+}
+header {
+  font: bold 24px var(--display);
+}
+header b,
+em,
+a,
+small,
+.ornament {
+  color: var(--peach);
+}
+.gridder {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  align-items: center;
+  gap: 7vw;
+  min-height: 80vh;
+}
+small {
+  letter-spacing: 0.2em;
+  font-size: 11px;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--display);
+  line-height: 1.05;
+}
+h1 {
+  font-size: clamp(46px, 5vw, 80px);
+  letter-spacing: -0.045em;
+  margin: 24px 0;
+}
+h2 {
+  font-size: 36px;
+  margin-bottom: 24px;
+}
+h3 {
+  font-size: 26px;
+}
+p {
+  color: #c3d2cb;
+  max-width: 38ch;
+}
+aside p {
+  font-size: 19px;
+}
+.ornament {
+  font: 110px Georgia;
+  transform: rotate(-10deg);
+  width: 150px;
+  line-height: 1.2;
+}
+.ornament span {
+  position: absolute;
+  left: 55px;
+  top: 16px;
+  transform: rotate(25deg);
+  color: #92bbae;
+}
+.card,
+dialog {
+  background: var(--panel);
+  padding: clamp(24px, 3vw, 44px);
+  border: 1px solid #3d514b;
+  border-radius: 24px;
+  box-shadow: 0 24px 60px #0002;
+}
+fieldset {
+  display: grid;
+  gap: calc(2 * var(--unit));
+  min-width: 0;
+}
+label,
+a,
+button {
+  font-size: 14px;
+}
+input:not([type="checkbox"]),
+button {
+  display: block;
+  width: 100%;
+  padding: 13px 16px;
+  border-radius: 12px;
+  border: 1px solid #50615b;
+}
+input:not([type="checkbox"]) {
+  margin-top: 6px;
+  background: var(--bg);
+}
+button,
+.avatar {
+  background: var(--peach);
+  color: #29180e;
+  font-weight: 650;
+  cursor: pointer;
+}
+.secondary {
+  background: transparent;
+  color: var(--ink);
+}
+button:hover {
+  filter: brightness(1.15);
+  border-color: var(--peach);
+}
+a:hover {
+  text-decoration: underline;
+}
+.providers {
+  display: flex;
+  gap: 12px;
+}
+.avatar {
+  padding: 12px;
+  border-radius: 50%;
+  width: 48px;
+  text-align: center;
+}
+[role="status"] {
+  padding: 12px;
+  background: #314640;
+  border-radius: 10px;
+  margin-bottom: 16px;
+}
+.skeleton {
+  height: 100px;
+}
+img {
+  background: white;
+  padding: 10px;
+}
+@media (max-width: 760px) {
+  .gridder {
+    grid-template-columns: 1fr;
+    margin: 40px auto;
+  }
+  .ornament {
+    display: none;
+  }
+  h1 {
+    margin: 12px 0;
+  }
+  aside p {
+    font-size: 16px;
+  }
+}

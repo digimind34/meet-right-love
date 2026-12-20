@@ -1,0 +1,13 @@
+{
+  "name": "mobile",
+  "private": true,
+  "main": "expo/AppEntry",
+  "dependencies": {
+    "expo": "^55.0.32",
+    "react": "^19.2.0",
+    "react-native": "^0.83.10"
+  },
+  "scripts": {
+    "start": "expo start"
+  }
+}
