@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 test.use({
-  baseURL: "http://127.0.0.1:3000",
+  baseURL: "http://127.0.0.1:3012",
   launchOptions: {
     channel: process.platform === "win32" ? "msedge" : undefined,
   },
@@ -36,10 +36,10 @@ test("local signup, email link, SMS confirmation, login and logout", async ({
   expect(new URL(link).hostname).toBe("127.0.0.1");
   await page.goto(link);
   await expect(page.getByText("Confirm your phone")).toBeVisible();
-  await page.locator("[name=phone]").fill("+14165550123");
+  await page.locator("[name=phone]").fill("+14165550124");
   await click("Send code");
   await expect(page.getByText("Enter your SMS code")).toBeVisible();
-  await page.locator("[name=phone]").fill("+14165550123");
+  await page.locator("[name=phone]").fill("+14165550124");
   await page.getByLabel("Six-digit code").fill("123456");
   await click("Verify code");
   await expect(page.getByText("No matches yet")).toBeVisible();

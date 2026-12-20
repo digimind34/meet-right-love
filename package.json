@@ -15,7 +15,8 @@
     "lint": "eslint apps packages",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "local": "node scripts/local.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
@@ -23,12 +24,17 @@
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.1",
     "@tailwindcss/postcss": "^4.3.5",
+    "@types/qrcode": "^1.5.6",
+    "aws4fetch": "^1.0.20",
+    "jsqr": "^1.4.0",
     "next": "^16.5.3",
     "pino": "^10.4.0",
     "posthog-js": "^1.467.2",
     "prisma": "^6.19.3",
+    "qrcode": "^1.5.4",
     "react": "19.2",
     "react-dom": "19.2",
+    "sharp": "^0.35.6",
     "tailwindcss": "^4.3.5",
     "zod": "^4.6.7"
   },

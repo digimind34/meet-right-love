@@ -3,3 +3,6 @@ supabase/
 test-results/
 **/.next/
 **/node_modules/
+.local-media/
+.env*
+*.dpapi

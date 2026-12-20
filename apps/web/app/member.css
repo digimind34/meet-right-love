@@ -1,0 +1,175 @@
+.member {
+  max-width: 650px;
+  padding: 24px 20px 40px;
+  margin: auto;
+}
+.member header,
+.member footer,
+.eyeline,
+.member .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.member header a:first-child {
+  color: var(--ink);
+  font: 24px var(--display);
+}
+.member section {
+  margin: 28px auto;
+  padding: clamp(18px, 4vw, 38px);
+  background: #1b2b28;
+  border: 1px solid #3d514b;
+  border-radius: 24px;
+}
+.member fieldset,
+.member article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  min-width: 0;
+}
+.member article {
+  padding: 20px 0;
+  border-top: 1px solid #435952;
+  overflow-wrap: anywhere;
+}
+.eyeline,
+.member .hint {
+  font-size: 12px;
+  color: #ffd0b9;
+  letter-spacing: 0.045em;
+}
+.member h1 {
+  font-size: clamp(34px, 6vw, 48px);
+  line-height: 1.08;
+  margin: 6px 0 0;
+}
+.member p {
+  max-width: none;
+  line-height: 1.55;
+}
+.member progress {
+  height: 5px;
+  width: 100%;
+  accent-color: var(--peach);
+}
+.member progress::-webkit-progress-bar {
+  background: #415550;
+  border-radius: 6px;
+}
+.member progress::-webkit-progress-value {
+  background: var(--peach);
+  border-radius: 6px;
+}
+.member label {
+  display: block;
+  min-width: 0;
+}
+.member textarea,
+.member select {
+  display: block;
+  width: 100%;
+  font-size: 16px;
+  border-radius: 12px;
+  background: #121b1a;
+  padding: 12px;
+  margin-top: 6px;
+  border: 1px solid #50615b;
+}
+.member textarea {
+  min-height: 104px;
+}
+.member input {
+  font-size: 16px;
+  min-width: 0;
+}
+.member .switch {
+  background: #30463f;
+  padding: 16px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-weight: 600;
+}
+.member input[type="checkbox"] {
+  width: 24px;
+  height: 24px;
+  accent-color: var(--peach);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.chips button {
+  background: transparent;
+  border-radius: 22px;
+  padding: 11px 15px;
+  color: var(--ink);
+  width: auto;
+  text-align: left;
+}
+.chips button[aria-pressed="true"],
+.member .primary {
+  background: #ffba99;
+  color: #25160e;
+  border-color: #ffba99;
+}
+.member .primary {
+  border-radius: 12px;
+  padding: 14px;
+  text-align: center;
+  font-weight: 650;
+}
+.member button:disabled {
+  opacity: 0.58;
+}
+.member img,
+.member canvas {
+  max-width: 100%;
+  border-radius: 14px;
+  padding: 0;
+  margin: auto;
+}
+.member article img {
+  max-height: 370px;
+}
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.member .gallery button {
+  padding: 8px;
+  background: transparent;
+  color: var(--ink);
+  margin-top: 6px;
+}
+.member footer {
+  padding: 0 10px;
+}
+.member summary {
+  cursor: pointer;
+  padding: 10px;
+}
+.member [role="status"] {
+  position: sticky;
+  bottom: 12px;
+  margin-top: 12px;
+  border: 1px solid #79988f;
+  color: white;
+}
+@media (max-width: 460px) {
+  .member {
+    padding: 18px 12px;
+  }
+  .member section {
+    margin: 20px 0;
+  }
+  .member header {
+    padding: 0 6px;
+  }
+}
