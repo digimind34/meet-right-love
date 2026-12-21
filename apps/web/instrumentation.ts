@@ -14,6 +14,10 @@ export async function register() {
   }
 }
 export async function onRequestError() {
+  if (!process.env.SENTRY_DSN) {
+    console.error("application_error");
+    return;
+  }
   if (process.env.SENTRY_DSN) {
     const s = await import("@sentry/nextjs");
     s.captureMessage("Application error", "error");

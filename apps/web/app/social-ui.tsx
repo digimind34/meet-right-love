@@ -24,6 +24,7 @@ type Result = {
   cursor?: string;
   settings?: Record<string, boolean>;
   paid?: boolean;
+  features?: { requests: boolean; advanced: boolean };
   matched?: boolean;
   openers?: string[];
   source?: string;
@@ -345,6 +346,7 @@ export default function Social({
   const p = view.cards?.[0];
   return (
     <>
+      <a href="/account">Membership &amp; incoming likes</a>
       <div className="row tabs">
         {["Discover", "Inbox", "Settings"].map((t) => (
           <button key={t} aria-pressed={t === tab} onClick={() => go(t)}>
@@ -363,8 +365,11 @@ export default function Social({
                 onSubmit={(e) => {
                   e.preventDefault();
                   const f = new FormData(e.currentTarget);
-                  filter(
-                    Object.fromEntries(
+                  const selected = f.getAll("denomination").filter(Boolean);
+                  if (selected.length > 1) f.delete("denomination");
+                  filter({
+                    ...(selected.length > 1 ? { denominations: selected } : {}),
+                    ...Object.fromEntries(
                       [...f]
                         .filter(([, v]) => v)
                         .map(([k, v]) => [
@@ -374,7 +379,7 @@ export default function Social({
                             : v,
                         ]),
                     ),
-                  );
+                  });
                   setView({});
                 }}
               >
@@ -385,12 +390,20 @@ export default function Social({
                 }).map(([k, label]) => (
                   <label key={k}>
                     {label}
-                    <input
-                      name={k}
-                      type="number"
-                      min={k === "distance" ? 1 : 18}
-                      max={k === "distance" ? 300 : 119}
-                    />
+                    {k === "distance" && !prefs.features?.advanced ? (
+                      <select name={k} defaultValue="300">
+                        {[10, 25, 50, 100, 300].map((n) => (
+                          <option key={n}>{n}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        name={k}
+                        type="number"
+                        min={k === "distance" ? 1 : 18}
+                        max={k === "distance" ? 300 : 119}
+                      />
+                    )}
                   </label>
                 ))}
                 {Object.entries({
@@ -400,7 +413,12 @@ export default function Social({
                 }).map(([k, values]) => (
                   <label key={k}>
                     {k}
-                    <select name={k}>
+                    <select
+                      name={k}
+                      multiple={
+                        k === "denomination" && !!prefs.features?.advanced
+                      }
+                    >
                       <option value="">Any</option>
                       {values.map((v) => (
                         <option key={v}>{v}</option>
@@ -449,7 +467,7 @@ export default function Social({
                   <button onClick={() => decide(p, "pass")}>Pass</button>
                   <button onClick={() => decide(p, "like")}>♡ Like</button>
                 </div>
-                {prefs.paid && (
+                {prefs.features?.requests && (
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();

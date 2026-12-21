@@ -225,7 +225,11 @@ export default function Member({
       return setNote("Select an area or choose Greater Toronto Area.");
     if (step === 7)
       return void run(async () => {
-        await request("save", { ...d, church: church.trim() || undefined });
+        await request("save", {
+          ...d,
+          acceptTerms: true,
+          church: church.trim() || undefined,
+        });
         setChurch("");
         await load();
         setStep(8);
@@ -758,6 +762,19 @@ export default function Member({
               Back
             </button>
           )}
+          {step === 7 && (
+            <p className="hint">
+              By saving, you confirm you’re 18 or older, agree to the{" "}
+              <a href="/terms" target="_blank">
+                terms
+              </a>{" "}
+              and acknowledge the{" "}
+              <a href="/privacy" target="_blank">
+                privacy policy
+              </a>
+              .
+            </p>
+          )}
           <button onClick={next}>
             {step === 7 ? "Save profile" : "Continue"}
           </button>
@@ -796,7 +813,7 @@ export default function Member({
       </section>
       <footer>
         <a href="/community">Community</a>
-        <a href="/">Account</a>
+        <a href="/account">Account</a>
         <a href="/onboarding">Profile</a>
         <a href="/discover">Discover</a>
       </footer>

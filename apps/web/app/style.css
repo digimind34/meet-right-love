@@ -165,3 +165,26 @@ img {
     font-size: 16px;
   }
 }
+.cookie {
+  margin: 20px auto;
+  padding: 20px;
+  max-width: 650px;
+  font-size: 14px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.cookie button {
+  cursor: pointer;
+  padding: 8px 12px;
+  margin: 5px;
+  border: 1px solid #69887d;
+  border-radius: 14px;
+  color: var(--ink);
+  background: var(--panel);
+}
+.cookie p {
+  margin: 12px;
+}
+.member .hint {
+  overflow-wrap: anywhere;
+}

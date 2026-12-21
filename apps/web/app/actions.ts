@@ -38,6 +38,29 @@ export async function submit(f: FormData) {
     redirect("/?notice=out");
   }
   if (!(await limit(action, email || phone))) redirect("/?notice=slow");
+  if (["signup", "login", "forgot", "phone"].includes(action)) {
+    const secret = process.env.TURNSTILE_SECRET;
+    if (secret) {
+      const check = await fetch(
+        "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+        {
+          method: "POST",
+          body: new URLSearchParams({
+            secret,
+            response: get("cf-turnstile-response"),
+          }),
+          signal: AbortSignal.timeout(6000),
+        },
+      );
+      const result = await check.json();
+      if (
+        !check.ok ||
+        !result.success ||
+        result.hostname !== new URL(origin()).hostname
+      )
+        return fail();
+    } else if (process.env.VERCEL_ENV === "production") return fail();
+  }
   const callback = origin() + "/auth/callback";
   if (action === "google" || action === "apple") {
     const { data, error } = await a.signInWithOAuth({

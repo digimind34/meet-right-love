@@ -48,7 +48,7 @@ async function screen(bytes: Buffer) {
   if (!safety.ok) throw Error();
   const verdict = await safety.json();
   if (verdict.csam === "match") return "blocked";
-  if (verdict.csam !== "clear" || verdict.ocr !== "clear") return "review";
+  if (verdict.csam !== "clear" || verdict.ocr !== "clear") throw Error();
   const data = new FormData();
   data.set(
     "media",
@@ -197,7 +197,7 @@ export async function upload(id: string, f: FormData) {
     if (duplicate?.ownerId === id)
       return { error: "Choose a different photo." };
     if (duplicate) state = "review";
-    if (state === "approved") await object(key, final);
+    await object(key, final);
     const row = await tx.media.create({
       data: {
         ownerId: id,
@@ -222,4 +222,27 @@ export async function upload(id: string, f: FormData) {
       ? { id: row.id }
       : { error: "This photo needs review. Choose another." };
   });
+}
+export async function removeObject(key: string) {
+  if (/^sample-[a-f0-9]{6}$/.test(key)) return;
+  if (!/^[0-9a-f-]{36}\.jpg$/.test(key)) throw Error();
+  if (local() && !sandbox()) {
+    const { rm } = await import("node:fs/promises");
+    await rm(process.env.DEV_MEDIA_DIR! + "/" + key, { force: true });
+    return;
+  }
+  const s3 = new AwsClient({
+    accessKeyId: process.env.R2_KEY!,
+    secretAccessKey: process.env.R2_SECRET!,
+    service: "s3",
+    region: "auto",
+  });
+  const r = await s3.fetch(
+    "https://" +
+      process.env.R2_ACCOUNT +
+      ".r2.cloudflarestorage.com/mrl-media-approved/" +
+      key,
+    { method: "DELETE" },
+  );
+  if (!r.ok && r.status !== 404) throw Error();
 }

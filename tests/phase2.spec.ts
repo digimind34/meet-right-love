@@ -83,6 +83,7 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
     await page.goto("/onboarding");
     await expect(page.getByLabel("First name")).toBeVisible();
     const draft = {
+      acceptTerms: true,
       name: ["Ada", "Chidi", "Tolu", "Grace"][i],
       dob: "1996-01-12",
       gender: "Woman",
@@ -239,7 +240,7 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
         data: {
           userId: grace,
           providerRef: randomUUID(),
-          plan: "plus",
+          plan: "premium",
           state: "active",
           validUntil: new Date(Date.now() + 3600000),
         },
@@ -264,6 +265,53 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
     } finally {
       await db.$disconnect();
     }
+    const accountOp = (p: Page, data: object, method = "POST") =>
+      p.request.fetch(baseURL + "/api/account", {
+        method,
+        headers: { Origin: baseURL, "x-confirm": "DELETE" },
+        data,
+      });
+    const state = async (p: Page) =>
+      (await p.request.get(baseURL + "/api/account")).json();
+    const buy = (p: Page, item: string) =>
+      accountOp(p, { op: "billing", action: "simulate", item });
+    expect((await state(a)).rights.tier).toBe("free");
+    expect((await api(a, "incoming")).error).toBeTruthy();
+    expect((await api(a, "browse", { distance: 17 })).error).toBeTruthy();
+    expect((await api(a, "rewind")).error).toBeTruthy();
+    expect((await accountOp(a, { op: "boost" })).status()).toBe(403);
+    expect((await buy(a, "plus")).ok()).toBe(true);
+    expect((await api(a, "incoming")).cards).toBeDefined();
+    expect(
+      (await api(a, "request", { target: tolu, message: "Hello there" })).error,
+    ).toBeTruthy();
+    expect(
+      (await api(a, "browse", { denominations: ["Anglican", "Other"] })).error,
+    ).toBeTruthy();
+    expect((await accountOp(a, { op: "billing", action: "cancel" })).ok()).toBe(
+      true,
+    );
+    expect((await state(a)).rights.tier).toBe("plus");
+    await db.purchase.updateMany({
+      where: { userId: ada },
+      data: { until: new Date(0) },
+    });
+    expect((await state(a)).rights.tier).toBe("free");
+    expect((await buy(a, "premium")).ok()).toBe(true);
+    expect(
+      (
+        await api(a, "browse", {
+          denominations: ["Anglican", "Other"],
+          distance: 17,
+        })
+      ).cards,
+    ).toBeDefined();
+    expect((await state(a)).credits).toBe(1);
+    expect((await accountOp(a, { op: "boost" })).ok()).toBe(true);
+    expect((await state(a)).credits).toBe(0);
+    expect((await buy(a, "boost")).ok()).toBe(true);
+    expect((await state(a)).credits).toBe(1);
+    await db.$disconnect();
     const likes = await Promise.all([
       api(a, "like", { target: tolu }),
       api(c, "like", { target: ada }),
@@ -302,6 +350,21 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
     const attachment = () =>
       c.request.get(baseURL + "/api/member?attachment=" + media.id);
     expect((await attachment()).ok()).toBe(true);
+    expect(
+      (
+        await accountOp(a, {
+          op: "billing",
+          action: "simulate",
+          item: "gift",
+          target: tolu,
+        })
+      ).ok(),
+    ).toBe(true);
+    expect((await state(c)).rights.tier).toBe("plus");
+    expect(
+      (await api(a, "chat", { target: tolu, message: "Please send me money" }))
+        .error,
+    ).toBeTruthy();
     const badges = async (p: Page) =>
       (await (await p.request.get(baseURL + "/api/member")).json()).badges;
     expect(await badges(a)).toEqual([]);
@@ -421,6 +484,29 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
     ).toBeTruthy();
     expect(await find(c, "Ada")).toBeUndefined();
     await Promise.all(calls);
+    const exported = await accountOp(a, {}, "PUT");
+    expect(exported.status()).toBe(200);
+    const snapshot = await exported.json();
+    expect(
+      snapshot.photos.map((p: { purpose: string }) => p.purpose).sort(),
+    ).toEqual(["chat", "profile", "profile"]);
+    expect(JSON.stringify(snapshot)).not.toContain(name);
+    expect(
+      (
+        await a.request.post(baseURL + "/api/admin", {
+          headers: { Origin: baseURL },
+          data: { op: "queue" },
+        })
+      ).status(),
+    ).toBe(403);
+    expect((await accountOp(a, {}, "DELETE")).status()).toBe(200);
+    expect(await db.user.count({ where: { id: ada } })).toBe(0);
+    expect(await db.media.count({ where: { ownerId: ada } })).toBe(0);
+    expect(await db.churchAffiliation.count({ where: { userId: ada } })).toBe(
+      0,
+    );
+    expect((await admin.getUserById(ids[0])).data.user).toBeNull();
+    await db.$disconnect();
     expect(leaks).toEqual([]);
   } finally {
     for (const p of pages) await p.close();

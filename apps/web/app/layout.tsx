@@ -1,4 +1,5 @@
 import "./style.css";
+import Consent from "./consent";
 import type { ReactNode } from "react";
 export const metadata = {
   title: "Meet Right Love | Toronto",
@@ -7,7 +8,10 @@ export const metadata = {
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en-CA">
-      <body>{children}</body>
+      <body>
+        {children}
+        <Consent />
+      </body>
     </html>
   );
 }
