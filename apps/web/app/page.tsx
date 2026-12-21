@@ -1,3 +1,4 @@
+import { sandbox, fixture } from "../sandbox";
 import { db } from "@mrl/db";
 import { client, identity } from "../lib";
 import Panel from "./panel";
@@ -15,6 +16,7 @@ export default async function Home({
         <p>Account services are unavailable.</p>
       </main>
     );
+  const demo = await fixture();
   const { user, step } = await identity(await client(true));
   let active = false;
   if (user && step === "dashboard")
@@ -38,6 +40,26 @@ export default async function Home({
       <header>
         <b>♡</b> Meet Right Love
       </header>
+      {sandbox() && (
+        <section className="card mt-6">
+          <h3>Preview walkthrough</h3>
+          <p>
+            Use fictional details only. Test profiles are visible to other
+            preview testers. Identity checks are simulated.
+          </p>
+          {demo && (
+            <p>
+              <a href="/onboarding">Continue profile</a> ·{" "}
+              <a href="/discover">Discover</a>
+            </p>
+          )}
+          <form action="/api/walkthrough" method="post">
+            <button name="mode" value={demo ? "exit" : "start"}>
+              {demo ? "Leave walkthrough" : "Try onboarding"}
+            </button>
+          </form>
+        </section>
+      )}
       <div className="gridder">
         <aside>
           <small>GREATER TORONTO AREA</small>

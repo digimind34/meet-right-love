@@ -1,12 +1,9 @@
+import { social, chatImage } from "../../../social";
+import { endPair } from "../../../comms";
 import { db } from "@mrl/db";
 import { z } from "zod";
-import {
-  randomUUID,
-  createCipheriv,
-  createDecipheriv,
-  randomBytes,
-} from "node:crypto";
-import { form, empty, safeText } from "@mrl/shared/profile";
+import { randomUUID } from "node:crypto";
+import { form, empty } from "@mrl/shared/profile";
 import {
   current,
   privacy,
@@ -26,9 +23,12 @@ import {
 import { upload, object } from "../../../moderation";
 import { limit, origin } from "../../../lib";
 const reply = (data: unknown, status = 200) =>
-  Response.json(data, {
+  Response.json(status === 503 ? {} : data, {
     status,
-    headers: { "Cache-Control": "private, no-store" },
+    headers: {
+      "Cache-Control": "private, no-store",
+      ...(status === 503 ? { "Retry-After": "5" } : {}),
+    },
   });
 const closed = () =>
   reply({ error: "We couldn't complete that safely. Please try again." }, 503);
@@ -37,6 +37,18 @@ export async function GET(req: Request) {
     const user = await current(),
       id = user.id,
       m = members();
+    const attachment = new URL(req.url).searchParams.get("attachment");
+    if (attachment)
+      return new Response(
+        new Uint8Array(await chatImage(id, z.uuid().parse(attachment))),
+        {
+          headers: {
+            "Content-Type": "image/jpeg",
+            "Cache-Control": "private,no-store",
+            "X-Content-Type-Options": "nosniff",
+          },
+        },
+      );
     const photo = new URL(req.url).searchParams.get("photo");
     if (photo) {
       const media = await m.media.findFirstOrThrow({
@@ -188,8 +200,7 @@ export async function POST(req: Request) {
   try {
     if (req.headers.get("origin") !== origin()) return reply({}, 403);
     const user = await current(),
-      id = user.id,
-      m = members();
+      id = user.id;
     if (req.headers.get("content-type")?.startsWith("multipart/form-data")) {
       if (
         Number(req.headers.get("content-length")) > 4000000 ||
@@ -222,35 +233,11 @@ export async function POST(req: Request) {
       });
       return reply({ ok: true });
     }
+
     if (op === "report" || op === "block") {
-      const targetId = z.uuid().parse(data.target);
-      if (targetId === id) throw Error();
-      if (op === "report")
-        await m.report.create({
-          data: {
-            reporterId: id,
-            subjectId: targetId,
-            state: "open",
-            severity: 2,
-            evidence: z
-              .enum([
-                "Harassment",
-                "Impersonation",
-                "Underage",
-                "Scam",
-                "Unsafe image",
-                "Other",
-              ])
-              .parse(data.reason),
-          },
-        });
-      else
-        await m.block.upsert({
-          where: { actorId_targetId: { actorId: id, targetId } },
-          create: { actorId: id, targetId },
-          update: {},
-        });
-      return reply({ ok: true });
+      const target = z.uuid().parse(data.target);
+      if (id === target) throw Error();
+      return reply(await endPair(id, target, op, data.reason));
     }
     if (user.status !== "active")
       return reply({ error: "Complete your profile before discovery." }, 403);
@@ -263,120 +250,15 @@ export async function POST(req: Request) {
     }
     if (op === "invite") return reply({ code: credential("invite", id) });
     if (op === "demo" && local()) return reply({ code: credential("partner") });
-    if (op === "browse") {
-      const profiles = await eligible(id);
-      const cards = await Promise.all(
-        profiles.map(async (p) => {
-          const target = p.userId;
-          await refreshVouches(target);
-          const badges = await m.verification.findMany({
-            where: { userId: target, ...valid() },
-            select: { badge: true },
-          });
-          const [memberA, memberB] = [id, target].sort();
-          const match = await m.match.findUnique({
-            where: { memberA_memberB: { memberA, memberB } },
-          });
-          const liked = await m.like.findFirst({
-            where: { actorId: id, targetId: target, decision: "like" },
-          });
-          return {
-            ...details(p),
-            id: target,
-            badges: badges.map((b) => b.badge).filter(Boolean),
-            matched: match?.state === "active",
-            liked: !!liked,
-          };
-        }),
-      );
-      return reply({ cards });
-    }
-    const targetId = z.uuid().parse(data.target);
-    if (!(await eligible(id, targetId)).length) throw Error();
-    const [memberA, memberB] = [id, targetId].sort(),
-      pair = { memberA, memberB };
-    if (op === "like") {
-      return reply(
-        await m.$transaction(async (tx) => {
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${memberA + memberB}))`;
-          await tx.like.upsert({
-            where: { actorId_targetId: { actorId: id, targetId } },
-            create: { actorId: id, targetId, decision: "like" },
-            update: { decision: "like" },
-          });
-          if (
-            !(await tx.like.findFirst({
-              where: { actorId: targetId, targetId: id, decision: "like" },
-            }))
-          )
-            return { matched: false };
-          const match = await tx.match.upsert({
-            where: { memberA_memberB: pair },
-            create: pair,
-            update: {},
-          });
-          await tx.conversation.upsert({
-            where: { matchId: match.id },
-            create: { matchId: match.id },
-            update: {},
-          });
-          return { matched: true };
-        }),
-      );
-    }
-    if (op === "chat") {
-      const match = await m.match.findFirstOrThrow({
-        where: { ...pair, state: "active" },
-      });
-      const c = await m.conversation.findUniqueOrThrow({
-        where: { matchId: match.id },
-      });
-      const key = Buffer.from(process.env.CHAT_KEY!, "hex");
-      if (data.message) {
-        const text = safeText.parse(data.message);
-        if (!(await privacy(id, { op: "screen", text })).ok) throw Error();
-        const iv = randomBytes(12),
-          aes = createCipheriv("aes-256-gcm", key, iv);
-        aes.setAAD(Buffer.from(c.id));
-        const ciphertext = Buffer.concat([
-          iv,
-          aes.update(text),
-          aes.final(),
-          aes.getAuthTag(),
-        ]);
-        await m.message.create({
-          data: {
-            conversationId: c.id,
-            senderId: id,
-            clientId: randomUUID(),
-            ciphertext,
-            moderation: "text",
-          },
-        });
-      }
-      const rows = await m.message.findMany({
-        where: { conversationId: c.id, moderation: "text" },
-        orderBy: { createdAt: "desc" },
-        take: 30,
-      });
-      return reply({
-        messages: rows.reverse().map((row) => {
-          const bytes = Buffer.from(row.ciphertext!),
-            aes = createDecipheriv("aes-256-gcm", key, bytes.subarray(0, 12));
-          aes.setAAD(Buffer.from(c.id));
-          aes.setAuthTag(bytes.subarray(-16));
-          return {
-            mine: row.senderId === id,
-            text: Buffer.concat([
-              aes.update(bytes.subarray(12, -16)),
-              aes.final(),
-            ]).toString(),
-          };
-        }),
-      });
-    }
-    throw Error();
-  } catch {
+
+    const result = await social(id, op, data);
+    return reply(
+      result,
+      "limited" in result ? 429 : "gone" in result ? 403 : 200,
+    );
+  } catch (e) {
+    if (e instanceof z.ZodError)
+      return reply({ error: "Check the information entered." }, 400);
     return closed();
   }
 }

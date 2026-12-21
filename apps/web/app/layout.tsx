@@ -2,7 +2,7 @@ import "./style.css";
 import type { ReactNode } from "react";
 export const metadata = {
   title: "Meet Right Love | Toronto",
-  referrer: "no-referrer",
+  referrer: "same-origin",
 };
 export default function Layout({ children }: { children: ReactNode }) {
   return (

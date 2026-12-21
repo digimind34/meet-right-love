@@ -1,3 +1,4 @@
+import { sandbox, fixture } from "./sandbox";
 import { PrismaClient, Prisma } from "@prisma/client";
 import { db } from "@mrl/db";
 import { client, identity } from "./lib";
@@ -10,11 +11,17 @@ export function members() {
   }));
 }
 export const local = () =>
-  process.env.LOCAL_SIMULATION === "1" &&
-  !process.env.VERCEL &&
-  process.env.SUPABASE_URL === "http://127.0.0.1:54321" &&
-  new URL(process.env.MEMBER_DATABASE_URL!).hostname === "127.0.0.1";
+  sandbox() ||
+  (process.env.LOCAL_SIMULATION === "1" &&
+    !process.env.VERCEL &&
+    process.env.SUPABASE_URL === "http://127.0.0.1:54321" &&
+    new URL(process.env.MEMBER_DATABASE_URL!).hostname === "127.0.0.1");
 export async function current() {
+  const demo = await fixture();
+  if (demo) {
+    if (!["active", "onboarding"].includes(demo.status)) throw Error();
+    return demo;
+  }
   const { user, step } = await identity(await client(true));
   if (!user || step !== "dashboard") throw Error();
   const account = await db.user.findUniqueOrThrow({
@@ -35,7 +42,7 @@ export async function privacy(id: string, body: object) {
         body: raw,
         headers: { "x-signature": signature },
         cache: "no-store",
-        signal: AbortSignal.timeout(1500),
+        signal: AbortSignal.timeout(3000),
         redirect: "error",
       });
       if (!response.ok) throw Error();
@@ -76,14 +83,28 @@ export function details(
     prompts: p.prompts as { question: string; answer: string }[],
   };
 }
-export async function eligible(id: string, target?: string) {
+export async function eligible(id: string, target?: string | string[]) {
   const m = members();
   const blocked = await m.block.findMany({
     where: { OR: [{ actorId: id }, { targetId: id }] },
   });
-  const denied = [id, ...blocked.flatMap((b) => [b.actorId, b.targetId])];
+  const reports = await m.report.findMany({
+    where: { OR: [{ reporterId: id }, { subjectId: id }] },
+  });
+  const ended = await m.match.findMany({
+    where: { state: "ended", OR: [{ memberA: id }, { memberB: id }] },
+  });
+  const denied = [
+    id,
+    ...blocked.flatMap((b) => [b.actorId, b.targetId]),
+    ...reports.flatMap((r) => [r.reporterId, r.subjectId]),
+    ...ended.flatMap((x) => [x.memberA, x.memberB]),
+  ];
   const people = await db.user.findMany({
-    where: { status: "active", id: { notIn: denied, equals: target } },
+    where: {
+      status: "active",
+      id: { notIn: denied, in: typeof target === "string" ? [target] : target },
+    },
     select: { id: true, hideChurch: true, consentVersion: true },
     take: 50,
   });
@@ -113,6 +134,7 @@ export async function eligible(id: string, target?: string) {
   if (
     !result.ok ||
     !Array.isArray(result.ids) ||
+    result.ids.some((x) => !people.some((p) => p.id === x)) ||
     result.checked !== people.length
   )
     throw Error();

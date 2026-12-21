@@ -1,3 +1,4 @@
+import { sandbox } from "./sandbox";
 import sharp from "sharp";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -64,7 +65,13 @@ async function screen(bytes: Buffer) {
   if (!res.ok) throw Error();
   return hiveDecision((await res.json()).status[0].response.output[0].classes);
 }
+const art = (color: string) =>
+  `<svg width="720" height="900" xmlns="http://www.w3.org/2000/svg"><rect width="720" height="900" fill="#${color}"/><circle cx="490" cy="330" r="145" fill="#ffe6bb"/><path d="M0 700L220 360 590 900H0" fill="#417468"/><path d="M0 900L550 490 720 640V900" fill="#1a423b"/></svg>`;
 export async function object(key: string, bytes?: Buffer) {
+  if (sandbox() && /^sample-[a-f0-9]{6}$/.test(key))
+    return sharp(Buffer.from(art(key.slice(7))))
+      .jpeg()
+      .toBuffer();
   if (!/^[a-f0-9-]{36}\.jpg$/.test(key)) throw Error();
   if (local()) {
     const dir = process.env.DEV_MEDIA_DIR!;
@@ -119,8 +126,8 @@ export async function upload(id: string, f: FormData) {
     file = f.get("photo"),
     demo = f.get("demo");
   let input: Buffer;
+  const color = hash(id + randomUUID()).slice(0, 6);
   if (local() && demo === "illustration") {
-    const color = hash(id + randomUUID()).slice(0, 6);
     input = await sharp(
       Buffer.from(
         `<svg width="720" height="900" xmlns="http://www.w3.org/2000/svg"><rect width="720" height="900" fill="#${color}"/><circle cx="490" cy="330" r="145" fill="#ffe6bb"/><path d="M0 700L220 360 590 900H0" fill="#417468"/><path d="M0 900L550 490 720 640V900" fill="#1a423b"/></svg>`,
@@ -178,7 +185,10 @@ export async function upload(id: string, f: FormData) {
       if (result === "review") state = "review";
     }
   }
-  const key = randomUUID() + ".jpg";
+  const key =
+    sandbox() && demo === "illustration"
+      ? "sample-" + color
+      : randomUUID() + ".jpg";
   return m.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${digest}))`;
     const duplicate = await tx.media.findFirst({ where: { digest } });
@@ -187,7 +197,13 @@ export async function upload(id: string, f: FormData) {
     if (duplicate) state = "review";
     if (state === "approved") await object(key, final);
     const row = await tx.media.create({
-      data: { ownerId: id, purpose: "profile", digest, objectKey: key, state },
+      data: {
+        ownerId: id,
+        purpose: f.get("purpose") === "chat" ? "chat" : "profile",
+        digest,
+        objectKey: key,
+        state,
+      },
     });
     await tx.moderationReview.create({
       data: {

@@ -385,3 +385,14 @@ model RateBucket {
   hits      Int
   expiresAt DateTime
 }
+
+model Interaction {
+  id String @id @default(uuid()) @db.Uuid
+  actorId String @db.Uuid
+  targetId String @db.Uuid
+  kind String
+  payload Json @default("{}")
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+  @@unique([actorId,targetId,kind])
+}
