@@ -88,7 +88,7 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
       gender: "Woman",
       orientation: "Straight",
       denomination: "Anglican",
-      intents: ["Dating"],
+      intents: ["Dating", "Open to relocate"],
       interests: ["Reading"],
       prompts: [
         { question: "My ideal Sunday…", answer: "Brunch with friends" },
@@ -115,6 +115,7 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
       await page.getByLabel(/Private congregation/).fill(name);
       await next();
       await btn(page, "Dating").click();
+      await btn(page, "Open to relocate").click();
       await next();
       await btn(page, "Reading").click();
       await next();
@@ -184,6 +185,45 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
       datasourceUrl: "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
     });
     try {
+      const filters = { denomination: "Anglican", intent: "Open to relocate" };
+      await db.boost.create({
+        data: {
+          userId: chidi,
+          credits: 1,
+          start: new Date(Date.now() - 60000),
+          end: new Date(Date.now() + 600000),
+        },
+      });
+      const list = await api(a, "browse", filters);
+      expect(list.cards.map((r: { id: string }) => r.id)).not.toContain(chidi);
+      expect(list.cards.find((r: { id: string }) => r.id === tolu).score).toBe(
+        100,
+      );
+      for (const f of [
+        { ...filters, denomination: "CCC" },
+        { ...filters, intent: "Courtship toward marriage" },
+      ]) {
+        expect(
+          (await api(a, "browse", f)).cards.map((r: { id: string }) => r.id),
+        ).not.toContain(tolu);
+      }
+      const first = await api(a, "browse", { ...filters, size: 1 });
+      const second = await api(a, "browse", {
+        ...filters,
+        size: 1,
+        cursor: first.cursor,
+      });
+      expect(second.cards[0].id).not.toBe(first.cards[0].id);
+      await a.goto("/community");
+      await expect(a.getByText("How compatibility works")).toBeVisible();
+      await a.goto("/discover");
+      await a.getByText("Filter profiles").click();
+      await a.locator("select[name=denomination]").selectOption("Anglican");
+      await a.locator("select[name=intent]").selectOption("Open to relocate");
+      await btn(a, "Apply filters").click();
+      await expect(a.locator(".fit b")).toHaveText("100 / 100");
+      await expect(a.locator(".goals")).toContainText("Open to relocate");
+      await a.goto("/community");
       const others = await db.user.findMany({
         where: { id: { notIn: [ada, tolu, grace, chidi] } },
         take: 29,
@@ -330,7 +370,48 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
     await api(d, "redeem", invite);
     expect(await badges(a)).toEqual(["Community Vouched"]);
     await api(a, "privacy", { hide: false });
-    expect(await find(b, "Ada")).toBeTruthy();
+    const visible = await find(b, "Ada");
+    expect(visible).toBeTruthy();
+    const photo = () =>
+      b.request.get(baseURL + "/api/member?photo=" + visible.photos[0]);
+    expect((await photo()).ok()).toBe(true);
+    expect((await api(b, "like", { target: ada })).matched).toBe(false);
+    await api(a, "privacy", { hide: true });
+    expect((await photo()).ok()).toBe(false);
+    expect((await api(a, "like", { target: chidi })).matched).toBeUndefined();
+    expect(
+      (await api(a, "inbox")).cards.some((p: { id: string }) => p.id === chidi),
+    ).toBe(false);
+    await api(a, "privacy", { hide: false });
+    expect((await api(a, "like", { target: chidi })).matched).toBe(true);
+    const suggestions = await api(a, "openers", { target: chidi });
+    expect(suggestions.source).toBe("Prompt suggestions");
+    expect(suggestions.openers).toHaveLength(3);
+    expect(suggestions.openers[0]).toContain("Brunch with friends");
+    const edited = suggestions.openers[0] + " Any favourites?";
+    await api(a, "chat", { target: chidi, message: edited, opener: 0 });
+    expect(
+      (await api(b, "chat", { target: ada, message: "Yes, Sunday brunch!" }))
+        .messages[0].text,
+    ).toBe(edited);
+    try {
+      expect(
+        await db.interaction.count({
+          where: {
+            actorId: ada,
+            targetId: chidi,
+            kind: { startsWith: "reply:" },
+          },
+        }),
+      ).toBe(1);
+    } finally {
+      await db.$disconnect();
+    }
+    await api(b, "privacy", { hide: true });
+    expect((await api(a, "chat", { target: chidi })).messages).toBeUndefined();
+    expect(
+      (await api(a, "inbox")).cards.some((p: { id: string }) => p.id === chidi),
+    ).toBe(false);
     expect((await api(a, "block", { target: tolu })).ok).toBeTruthy();
     expect((await attachment()).ok()).toBe(false);
     expect((await reveal()).status()).toBe(503);

@@ -8,6 +8,7 @@ datasource db {
 }
 
 model User {
+  reservations EventReservation[]
   id                          String             @id @default(uuid()) @db.Uuid
   createdAt                   DateTime           @default(now())
   authId                      String             @unique
@@ -395,4 +396,25 @@ model Interaction {
   createdAt DateTime @default(now()) @db.Timestamptz
   updatedAt DateTime @updatedAt @db.Timestamptz
   @@unique([actorId,targetId,kind])
+}
+
+model CommunityEvent {
+  id String @id @default(uuid()) @db.Uuid
+  hostRef String @db.Uuid
+  startsAt DateTime @db.Timestamptz
+  capacity Int
+  cancelledAt DateTime? @db.Timestamptz
+  reservations EventReservation[]
+}
+
+model EventReservation {
+  eventId String @db.Uuid
+  userId String @db.Uuid
+  event CommunityEvent @relation(fields: [eventId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+  reservedAt DateTime @default(now()) @db.Timestamptz
+  cancelledAt DateTime? @db.Timestamptz
+  checkedInAt DateTime? @db.Timestamptz
+  qrDigest Bytes? @unique
+  @@id([eventId,userId])
 }

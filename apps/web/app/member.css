@@ -226,3 +226,53 @@
   cursor: pointer;
   padding: 10px 0;
 }
+.member footer {
+  flex-wrap: wrap;
+}
+.guide section,
+.fit {
+  display: grid;
+  gap: 16px;
+}
+.guide section:first-of-type {
+  background: linear-gradient(135deg, #284d42, #172b26);
+}
+.guide h2 {
+  font: 28px/1.1 var(--display);
+  margin-top: 14px;
+}
+.guide dt {
+  font-weight: 600;
+  color: var(--peach);
+  margin-top: 12px;
+}
+.guide dd {
+  margin: 0;
+}
+.fit {
+  padding: 16px;
+  background: #12231f;
+  border-radius: 16px;
+  gap: 6px;
+}
+.fit meter {
+  width: 100%;
+  height: 14px;
+}
+.fit a {
+  font-size: 14px;
+}
+.goals {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  list-style: none;
+  padding: 0;
+}
+.goals li {
+  font-size: 14px;
+  padding: 6px 12px;
+  background: #30483f;
+  border: 1px solid #476759;
+  border-radius: 18px;
+}

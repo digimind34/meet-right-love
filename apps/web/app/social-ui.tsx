@@ -7,6 +7,7 @@ type Profile = {
   name: string;
   age: number;
   km: number;
+  score: number;
   city: string;
   denomination: string;
   photos: string[];
@@ -424,7 +425,19 @@ export default function Social({
                   {p.city} · {Math.round(p.km)} km · {p.denomination}
                 </span>
                 <span className="hint">{p.badges.join(" · ")}</span>
-                <p>{p.intents.join(" · ")}</p>
+                <div className="fit">
+                  <div className="row">
+                    <strong>Compatibility</strong>
+                    <b>{p.score} / 100</b>
+                  </div>
+                  <meter min={0} max={100} value={p.score} />
+                  <a href="/community#compatibility">How we compare profiles</a>
+                </div>
+                <ul className="goals">
+                  {p.intents.map((goal) => (
+                    <li key={goal}>{goal}</li>
+                  ))}
+                </ul>
                 <p>{p.interests.join(" · ")}</p>
                 {p.prompts.map((x) => (
                   <div key={x.question}>

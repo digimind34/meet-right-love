@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { createHmac } from "node:crypto";
+import { encrypt, decrypt } from "./comms";
 import { z } from "zod";
 import { members, details, eligible } from "./member";
 import { valid } from "./verification";
@@ -15,18 +15,32 @@ export const filters = z.object({
   cursor: z.string().max(350).optional(),
   size: z.number().int().min(1).max(20).default(10),
 });
-type Candidate = { id: string; years: number; km: number; rank: number };
+type Candidate = {
+  id: string;
+  years: number;
+  km: number;
+  score: number;
+  rank: number;
+};
 export function candidateQuery(
   id: string,
   f: z.infer<typeof filters>,
   after?: Candidate,
 ) {
   return Prisma.sql`
-WITH viewer AS MATERIALIZED (select "userId",location from "Profile" where "userId"=${id}::uuid), ranked AS (
+WITH viewer AS MATERIALIZED (select "userId",location,"denominationId", ARRAY(SELECT "intentId" FROM "ProfileIntent" WHERE "profileId"=v.id) goals from "Profile" v where "userId"=${id}::uuid), goals AS (
+ SELECT "profileId", count(*) AS total, count(*) FILTER(WHERE "intentId"=ANY(me.goals)) AS common
+ FROM "ProfileIntent" CROSS JOIN viewer me GROUP BY "profileId"
+), scored AS (
  SELECT p."userId" AS id, a.years,
  round(ST_Distance(p.location,me.location)/1000)::int km,
- CASE WHEN EXISTS(SELECT FROM "Verification" v WHERE v."userId"=p."userId" AND v.status='approved' AND v.badge IS NOT NULL AND (v."expiresAt" IS NULL OR v."expiresAt">now())) THEN 1 ELSE 0 END AS rank
+ (CASE WHEN p."denominationId"=me."denominationId" AND d.slug<>'Other' THEN 30 ELSE 0 END
+ + coalesce(round(45.0*g.common/nullif(g.total+cardinality(me.goals)-g.common,0)),0)
+ + greatest(0,25-round(ST_Distance(p.location,me.location)/4000)))::int AS score,
+ CASE WHEN boost."userId" IS NOT NULL THEN 8 ELSE 0 END +
+ CASE WHEN EXISTS(SELECT FROM "Verification" v WHERE v."userId"=p."userId" AND v.status='approved' AND v.badge IS NOT NULL AND (v."expiresAt" IS NULL OR v."expiresAt">now())) THEN 3 ELSE 0 END AS bonus
  FROM viewer me JOIN "Profile" p ON p."userId"<>me."userId"
+ LEFT JOIN goals g ON g."profileId"=p.id LEFT JOIN public.active_boost boost ON boost."userId"=p."userId"
  JOIN LATERAL (SELECT years FROM member_age WHERE id=p."userId" OFFSET 0) a ON TRUE
  JOIN "Denomination" d ON d.id=p."denominationId"
  WHERE p."publishedAt" IS NOT NULL AND a.years BETWEEN ${f.min} AND ${f.max}
@@ -39,7 +53,7 @@ WITH viewer AS MATERIALIZED (select "userId",location from "Profile" where "user
  AND NOT EXISTS(SELECT FROM "Report" r WHERE (r."reporterId",r."subjectId") IN ((me."userId",p."userId"),(p."userId",me."userId")))
  AND NOT EXISTS(SELECT FROM "Match" m WHERE m."memberA"=least(me."userId",p."userId") AND m."memberB"=greatest(me."userId",p."userId"))
  AND NOT EXISTS(SELECT FROM "Interaction" x WHERE x.kind='request' AND x."actorId"=me."userId" AND x."targetId"=p."userId")
-)
+), ranked AS (SELECT *, score+bonus AS rank FROM scored)
 SELECT * FROM ranked
 ${after ? Prisma.sql`WHERE (-rank,km,id)>(${-after.rank},${after.km},${after.id}::uuid)` : Prisma.empty}
 ORDER BY rank DESC, km, id LIMIT 50`;
@@ -67,16 +81,10 @@ export async function cards(id: string, ids: string[]) {
 export async function feed(id: string, input: unknown) {
   const f = filters.parse(input ?? {}),
     m = members();
-  const sign = (s: string) =>
-    createHmac("sha256", process.env.CHAT_KEY!)
-      .update(JSON.stringify([id, { ...f, cursor: undefined }, s]))
-      .digest("base64url");
+  const scope = JSON.stringify(["feed-v2", id, { ...f, cursor: undefined }]);
   let after: Candidate | undefined;
-  if (f.cursor) {
-    const [raw, sig] = f.cursor.split(".");
-    if (sign(raw) !== sig) throw Error();
-    after = JSON.parse(Buffer.from(raw, "base64url").toString());
-  }
+  if (f.cursor)
+    after = decrypt<Candidate>(scope, Buffer.from(f.cursor, "base64url"));
   const out = [];
   let cursor: string | null = null;
   for (let page = 0; page < 5; page++) {
@@ -88,14 +96,15 @@ export async function feed(id: string, input: unknown) {
     for (const row of rows) {
       after = row;
       const p = allowed.find((v) => v.id === row.id);
-      if (p) out.push({ ...p, age: row.years, km: row.km });
+      if (p) out.push({ ...p, age: row.years, km: row.km, score: row.score });
       if (out.length === f.size) break;
     }
     if (after && (rows.length === 50 || out.length === f.size)) {
-      const raw = Buffer.from(
-        JSON.stringify({ km: after.km, rank: after.rank, id: after.id }),
-      ).toString("base64url");
-      cursor = raw + "." + sign(raw);
+      cursor = encrypt(scope, {
+        km: after.km,
+        rank: after.rank,
+        id: after.id,
+      }).toString("base64url");
     } else cursor = null;
     if (!cursor || out.length === f.size) break;
   }

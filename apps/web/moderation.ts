@@ -125,6 +125,8 @@ export async function upload(id: string, f: FormData) {
   const m = members(),
     file = f.get("photo"),
     demo = f.get("demo");
+  if (demo !== null && (demo !== "illustration" || file !== null || !local()))
+    throw Error();
   let input: Buffer;
   const color = hash(id + randomUUID()).slice(0, 6);
   if (local() && demo === "illustration") {

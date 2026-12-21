@@ -795,6 +795,7 @@ export default function Member({
         {note && <p role="status">{note}</p>}
       </section>
       <footer>
+        <a href="/community">Community</a>
         <a href="/">Account</a>
         <a href="/onboarding">Profile</a>
         <a href="/discover">Discover</a>

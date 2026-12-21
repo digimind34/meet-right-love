@@ -38,7 +38,10 @@ export default async function Home({
   return (
     <main>
       <header>
-        <b>♡</b> Meet Right Love
+        <b>♡</b> Meet Right Love{" "}
+        <a className="text-sm ml-3" href="/community">
+          Community
+        </a>
       </header>
       {sandbox() && (
         <section className="card mt-6">
