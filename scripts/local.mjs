@@ -55,7 +55,7 @@ for (const [name, tables] of Object.entries(roles)) {
   }
 }
 await db.$executeRawUnsafe(
-  'GRANT SELECT ON member_age, "Subscription" TO mrl_member',
+  'GRANT SELECT ON active_boost, member_age, "Subscription" TO mrl_member',
 );
 await db.$executeRawUnsafe(
   `DO $$ BEGIN CREATE POLICY member_paid ON "Subscription" FOR SELECT TO mrl_member USING(true); EXCEPTION WHEN duplicate_object THEN NULL; END $$`,

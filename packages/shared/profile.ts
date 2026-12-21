@@ -12,7 +12,7 @@ export const intents = [
   "Dating",
   "Open to long-distance from Nigeria",
   "Must raise children in the faith",
-  "Open to relocating",
+  "Open to relocate",
   "Friendship first",
 ] as const;
 export const interests = [
