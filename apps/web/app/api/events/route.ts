@@ -1,3 +1,4 @@
+import { current } from "../../../member";
 import { client, identity } from "../../../lib";
 import { createClient } from "@supabase/supabase-js";
 export const dynamic = "force-dynamic";
@@ -5,6 +6,8 @@ export async function GET(req: Request) {
   const auth = await client(true),
     { step, user } = await identity(auth);
   if (!user || step !== "dashboard") return new Response(null, { status: 204 });
+  if ((await current()).status !== "active")
+    return new Response(null, { status: 204 });
   const jwt = (await auth.auth.getSession()).data.session?.access_token;
   if (!jwt) return new Response(null, { status: 204 });
   const supa = createClient(

@@ -8,6 +8,7 @@ datasource db {
 }
 
 model User {
+  lastActive DateTime @default(now())
   reservations EventReservation[]
   id                          String             @id @default(uuid()) @db.Uuid
   createdAt                   DateTime           @default(now())
@@ -417,4 +418,24 @@ model EventReservation {
   checkedInAt DateTime? @db.Timestamptz
   qrDigest Bytes? @unique
   @@id([eventId,userId])
+}
+
+model SafetyEvent {
+  id String @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now())
+  subject String @db.Uuid
+  actor String? @db.Uuid
+  kind String
+  detail String
+  @@index([subject,kind,createdAt])
+}
+model Purchase {
+  ref String @id
+  createdAt DateTime @default(now())
+  userId String @db.Uuid
+  customer String?
+  item String
+  state String
+  until DateTime
+  @@index([userId,until])
 }

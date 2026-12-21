@@ -1,3 +1,4 @@
+import { rights } from "./entitlements";
 import { Prisma } from "@prisma/client";
 import { encrypt, decrypt } from "./comms";
 import { z } from "zod";
@@ -10,6 +11,7 @@ export const filters = z.object({
   max: z.number().int().min(18).max(119).default(119),
   distance: z.number().min(1).max(300).default(300),
   gender: z.enum(genders).optional(),
+  denominations: z.array(z.enum(denominations)).min(1).max(6).optional(),
   denomination: z.enum(denominations).optional(),
   intent: z.enum(intents).optional(),
   cursor: z.string().max(350).optional(),
@@ -46,6 +48,7 @@ WITH viewer AS MATERIALIZED (select "userId",location,"denominationId", ARRAY(SE
  WHERE p."publishedAt" IS NOT NULL AND a.years BETWEEN ${f.min} AND ${f.max}
  AND ST_DWithin(p.location,me.location,${f.distance * 1000})
  ${f.gender ? Prisma.sql`AND p.gender=${f.gender}` : Prisma.empty}
+ ${f.denominations ? Prisma.sql`AND d.slug IN (${Prisma.join(f.denominations)})` : Prisma.empty}
  ${f.denomination ? Prisma.sql`AND d.slug=${f.denomination}` : Prisma.empty}
  ${f.intent ? Prisma.sql`AND EXISTS(SELECT FROM "ProfileIntent" pi JOIN "Intent" i ON pi."intentId"=i.id WHERE pi."profileId"=p.id AND i.slug=${f.intent})` : Prisma.empty}
  AND NOT EXISTS(SELECT FROM "Like" l WHERE l."actorId"=me."userId" AND l."targetId"=p."userId" AND l.decision<>'rewound')
@@ -81,6 +84,14 @@ export async function cards(id: string, ids: string[]) {
 export async function feed(id: string, input: unknown) {
   const f = filters.parse(input ?? {}),
     m = members();
+  if (
+    (f.denominations || ![10, 25, 50, 100, 300].includes(f.distance)) &&
+    !(await rights(id)).advanced
+  )
+    return {
+      error:
+        "Premium is required for custom distance or multiple denominations.",
+    };
   const scope = JSON.stringify(["feed-v2", id, { ...f, cursor: undefined }]);
   let after: Candidate | undefined;
   if (f.cursor)

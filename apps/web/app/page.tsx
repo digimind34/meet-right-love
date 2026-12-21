@@ -26,10 +26,12 @@ export default async function Home({
           where: { authId: user.id },
           create: {
             authId: user.id,
+            lastActive: new Date(),
             emailProof: user.email_confirmed_at,
             phoneProof: user.phone_confirmed_at,
           },
           update: {
+            lastActive: new Date(),
             emailProof: user.email_confirmed_at,
             phoneProof: user.phone_confirmed_at,
           },
@@ -41,6 +43,9 @@ export default async function Home({
         <b>♡</b> Meet Right Love{" "}
         <a className="text-sm ml-3" href="/community">
           Community
+        </a>{" "}
+        <a className="text-sm ml-3" href="/account">
+          Membership & privacy
         </a>
       </header>
       {sandbox() && (

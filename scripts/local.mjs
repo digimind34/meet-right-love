@@ -34,7 +34,7 @@ const db = new PrismaClient({ datasourceUrl: admin });
 const roles = {
   web: ["User", "RateBucket"],
   member:
-    "Profile Denomination Interest Intent ProfileInterest ProfileIntent Photo Media ModerationReview Verification Vouch PartnerRedemption Like Block Match Conversation Message Report Outbox Interaction Notification Device Call ShareDateRecord".split(
+    "Purchase PaymentEvent Boost Profile Denomination Interest Intent ProfileInterest ProfileIntent Photo Media ModerationReview Verification Vouch PartnerRedemption Like Block Match Conversation Message Report Outbox Interaction Notification Device Call ShareDateRecord".split(
       " ",
     ),
   privacy: ["ChurchAffiliation"],
@@ -54,6 +54,15 @@ for (const [name, tables] of Object.entries(roles)) {
     );
   }
 }
+await db.$executeRawUnsafe(
+  "GRANT EXECUTE ON FUNCTION public.purge_member(uuid) TO mrl_member",
+);
+await db.$executeRawUnsafe(
+  'GRANT SELECT, INSERT ON "SafetyEvent" TO mrl_member',
+);
+await db.$executeRawUnsafe(
+  `DO $$ BEGIN CREATE POLICY ops_member ON "SafetyEvent" TO mrl_member USING(true) WITH CHECK(true); EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+);
 await db.$executeRawUnsafe(
   'GRANT SELECT ON active_boost, member_age, "Subscription" TO mrl_member',
 );

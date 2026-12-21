@@ -1,0 +1,27 @@
+name: Preview retention
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/main' && vars.PREVIEW_RETENTION_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: preview
+    timeout-minutes: 5
+    steps:
+      - name: Process inactive and pending preview erasures
+        env:
+          HOST: ${{ vars.PREVIEW_RETENTION_HOST }}
+          CRON_SECRET: ${{ secrets.PREVIEW_CRON_SECRET }}
+          BYPASS: ${{ secrets.PREVIEW_AUTOMATION_BYPASS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$HOST" =~ ^meet-right-love-[a-z0-9]{9}-digitalmind34-6920\.vercel\.app$ ]]
+          [[ -n "$CRON_SECRET" && -n "$BYPASS" ]]
+          curl --silent --show-error --fail --max-time 180 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "x-vercel-protection-bypass: $BYPASS" \
+            "https://$HOST/api/retention" | jq -e '.failed == 0 and .processed < 20'

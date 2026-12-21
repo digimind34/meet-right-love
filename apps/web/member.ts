@@ -17,9 +17,18 @@ export const local = () =>
     process.env.SUPABASE_URL === "http://127.0.0.1:54321" &&
     new URL(process.env.MEMBER_DATABASE_URL!).hostname === "127.0.0.1");
 export async function current() {
+  const user = await principal();
+  if (!["onboarding", "active", "shadow"].includes(user.status)) throw Error();
+  if (Date.now() - user.lastActive.getTime() > 3600000)
+    await db.user.update({
+      where: { id: user.id },
+      data: { lastActive: new Date() },
+    });
+  return user;
+}
+export async function principal() {
   const demo = await fixture();
   if (demo) {
-    if (!["active", "onboarding"].includes(demo.status)) throw Error();
     return demo;
   }
   const { user, step } = await identity(await client(true));
@@ -27,7 +36,7 @@ export async function current() {
   const account = await db.user.findUniqueOrThrow({
     where: { authId: user.id },
   });
-  if (!["active", "onboarding"].includes(account.status)) throw Error();
+
   return account;
 }
 export async function privacy(id: string, body: object) {
@@ -109,7 +118,7 @@ export async function eligible(id: string, target?: string | string[]) {
     take: 50,
   });
   const viewer = await db.user.findFirstOrThrow({
-    where: { id, status: "active" },
+    where: { id, status: { in: ["active", "shadow"] } },
   });
   const profiles = await m.profile.findMany({
     where: {
@@ -139,7 +148,10 @@ export async function eligible(id: string, target?: string | string[]) {
   )
     throw Error();
   const fresh = await db.user.findMany({
-    where: { id: { in: [id, ...people.map((p) => p.id)] }, status: "active" },
+    where: {
+      id: { in: [id, ...people.map((p) => p.id)] },
+      OR: [{ status: "active" }, { id, status: "shadow" }],
+    },
   });
   if (
     !fresh.some(

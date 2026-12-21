@@ -2,6 +2,7 @@
 import { useState, useTransition, useEffect } from "react";
 import { Button, Card, Input, Toast, Avatar } from "@mrl/ui";
 import { submit } from "./actions";
+import Script from "next/script";
 import { track } from "../track";
 const messages: Record<string, string> = {
   mail: "Check your email. Open the link in this browser.",
@@ -74,6 +75,16 @@ export default function Panel({
           });
         }}
       >
+        {process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY &&
+          ["signup", "login", "forgot", "phone"].includes(view) && (
+            <>
+              <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" />
+              <div
+                className="cf-turnstile"
+                data-sitekey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY}
+              />
+            </>
+          )}
         <fieldset disabled={pending}>
           {["login", "signup", "forgot"].includes(view) && (
             <Input
@@ -100,6 +111,8 @@ export default function Panel({
           {view === "signup" && (
             <label>
               <input type="checkbox" required name="adult" /> I am 18 or older
+              and accept the <a href="/terms">terms</a> and{" "}
+              <a href="/privacy">privacy policy</a>
             </label>
           )}
           {view === "login" && <a href="/?mode=forgot">Forgot password?</a>}

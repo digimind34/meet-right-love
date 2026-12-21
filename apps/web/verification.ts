@@ -66,11 +66,18 @@ export async function redeem(id: string, code: string) {
     }))
   )
     throw Error();
-  await m.vouch.upsert({
-    where: { giverId_recipientId: { giverId: id, recipientId: subject } },
-    create: { giverId: id, recipientId: subject },
-    update: { active: true },
+  const { vouchCycle } = await import("./trust");
+  const accepted = await m.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('mrl-vouch-graph'))`;
+    if (await vouchCycle(id, subject, tx)) return false;
+    await tx.vouch.upsert({
+      where: { giverId_recipientId: { giverId: id, recipientId: subject } },
+      create: { giverId: id, recipientId: subject },
+      update: { active: true },
+    });
+    return true;
   });
+  if (!accepted) throw Error();
   await refreshVouches(subject);
 }
 export async function refreshVouches(id: string) {

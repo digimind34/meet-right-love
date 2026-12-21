@@ -1,3 +1,5 @@
+import { assess, device, record, restrict } from "../../../trust";
+import { scam } from "../../../risk";
 import { social, chatImage } from "../../../social";
 import { endPair } from "../../../comms";
 import { db } from "@mrl/db";
@@ -82,7 +84,7 @@ export async function GET(req: Request) {
     const result = await privacy(id, { op: "screen", text: "" });
     if (!result.ok) throw Error();
     return reply({
-      active: user.status === "active",
+      active: ["active", "shadow"].includes(user.status),
       local: local(),
       badges: proofs.map((v) => v.badge).filter(Boolean),
       configured: result.configured,
@@ -100,6 +102,8 @@ export async function GET(req: Request) {
   }
 }
 async function save(id: string, raw: unknown) {
+  if (!z.object({ acceptTerms: z.literal(true) }).safeParse(raw).success)
+    return reply({ error: "Accept the terms before saving." }, 400);
   const parsed = form.safeParse(raw);
   if (!parsed.success)
     return reply(
@@ -194,6 +198,7 @@ async function save(id: string, raw: unknown) {
       consentVersion: randomUUID(),
     },
   });
+  if (!user.dob) await record(id, "consent", "adult profile and terms v1");
   return reply({ ok: true });
 }
 export async function POST(req: Request) {
@@ -201,6 +206,11 @@ export async function POST(req: Request) {
     if (req.headers.get("origin") !== origin()) return reply({}, 403);
     const user = await current(),
       id = user.id;
+    if (
+      user.status === "shadow" &&
+      req.headers.get("content-type")?.startsWith("multipart")
+    )
+      return reply({}, 403);
     if (req.headers.get("content-type")?.startsWith("multipart/form-data")) {
       if (
         Number(req.headers.get("content-length")) > 4000000 ||
@@ -219,6 +229,7 @@ export async function POST(req: Request) {
         return reply({ error: "Please wait before editing again." }, 429);
       if (data?.church !== undefined && !(await limit("affiliation", id)))
         throw Error();
+      await device(id);
       return await save(id, data);
     }
     if (op === "privacy") {
@@ -235,11 +246,21 @@ export async function POST(req: Request) {
     }
 
     if (op === "report" || op === "block") {
+      if (op === "report" && !(await limit("report", id)))
+        return reply({}, 429);
       const target = z.uuid().parse(data.target);
       if (id === target) throw Error();
-      return reply(await endPair(id, target, op, data.reason));
+      const result = await endPair(id, target, op, data.reason);
+      if (op === "report") await assess(target);
+      return reply(result);
     }
-    if (user.status !== "active")
+    if (user.status === "shadow") {
+      if (op === "like" || op === "pass") return reply({ matched: false });
+      if (op === "inbox") return reply({ cards: [], notifications: [] });
+      if (op !== "browse" && op !== "settings")
+        return reply({ error: "Unavailable." }, 403);
+    }
+    if (!["active", "shadow"].includes(user.status))
       return reply({ error: "Complete your profile before discovery." }, 403);
     if (op === "verify" || op === "redeem") {
       if (!(await limit(op, id))) throw Error();
@@ -251,6 +272,40 @@ export async function POST(req: Request) {
     if (op === "invite") return reply({ code: credential("invite", id) });
     if (op === "demo" && local()) return reply({ code: credential("partner") });
 
+    if (
+      (op === "chat" || op === "request") &&
+      typeof data?.message === "string"
+    ) {
+      const target = z.uuid().parse(data.target);
+      const recent = await members().message.count({
+        where: {
+          senderId: id,
+          createdAt: { gte: new Date(Date.now() - 60000) },
+        },
+      });
+      if (recent >= 20) return reply({ error: "Slow down." }, 429);
+      const hit = scam(
+        data.message.slice(0, 300),
+        recent >= 2 || op === "request" || /https?:/i.test(data.message),
+      );
+      if (hit) {
+        await record(id, "scam", hit);
+        if (
+          (await members().safetyEvent.count({
+            where: {
+              subject: id,
+              kind: "scam",
+              createdAt: { gte: new Date(Date.now() - 600000) },
+            },
+          })) >= 3
+        )
+          await restrict(id, "shadow", "Repeated unsafe requests");
+        return reply({
+          error: "Keep conversations here and avoid requests for money.",
+        });
+      }
+      if (target === id) throw Error();
+    }
     const result = await social(id, op, data);
     return reply(
       result,

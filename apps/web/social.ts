@@ -1,3 +1,4 @@
+import { rights } from "./entitlements";
 import { openers } from "./openers";
 import { client } from "./lib";
 import { z } from "zod";
@@ -6,7 +7,6 @@ import { randomUUID } from "node:crypto";
 import { members, privacy, eligible, details } from "./member";
 import { feed, cards } from "./feed";
 import {
-  paid,
   settings,
   encrypt,
   decrypt,
@@ -50,7 +50,7 @@ export async function signal(
 }
 async function decide(id: string, target: string, op: string) {
   const m = members(),
-    premium = await paid(id);
+    premium = (await rights(id)).unlimited;
   return m.$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"votes:" + id}))`;
@@ -242,7 +242,11 @@ export async function social(id: string, op: string, raw: unknown) {
       });
       await signal(id, id, "settings", prefs);
     }
-    return { settings: await settings(id), paid: await paid(id) };
+    return {
+      settings: await settings(id),
+      paid: (await rights(id)).rewind,
+      features: await rights(id),
+    };
   }
   if (op === "device") {
     const token = z
@@ -258,6 +262,30 @@ export async function social(id: string, op: string, raw: unknown) {
       },
     });
     return { ok: true };
+  }
+  if (op === "incoming") {
+    if (!(await rights(id)).incoming) return { error: "Plus is required." };
+    const likes = await m.like.findMany({
+      where: { targetId: id, decision: "like" },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    });
+    const seen = await m.like.findMany({
+      where: { actorId: id, decision: { not: "rewound" } },
+    });
+    const matched = await m.match.findMany({
+      where: { OR: [{ memberA: id }, { memberB: id }] },
+    });
+    const skip = new Set([
+      ...seen.map((x) => x.targetId),
+      ...matched.flatMap((x) => [x.memberA, x.memberB]),
+    ]);
+    return {
+      cards: await cards(
+        id,
+        likes.map((x) => x.actorId).filter((t) => !skip.has(t)),
+      ),
+    };
   }
   if (op === "inbox") {
     const matches = await m.match.findMany({
@@ -309,7 +337,8 @@ export async function social(id: string, op: string, raw: unknown) {
     };
   }
   if (op === "rewind") {
-    if (!(await paid(id))) return { error: "Rewind requires a subscription." };
+    if (!(await rights(id)).rewind)
+      return { error: "Rewind requires a subscription." };
     const last = await m.like.findFirst({
       where: { actorId: id, decision: "pass" },
       orderBy: { createdAt: "desc" },
@@ -331,7 +360,7 @@ export async function social(id: string, op: string, raw: unknown) {
   if (op === "like" || op === "pass") return decide(id, target, op);
   const p = pair(id, target);
   if (op === "request") {
-    if (!(await paid(id)))
+    if (!(await rights(id)).requests)
       return { error: "Message requests require a subscription." };
     if (
       !data.message ||
@@ -428,7 +457,7 @@ export async function social(id: string, op: string, raw: unknown) {
     )
       throw Error();
     const receipts =
-      (await paid(id)) &&
+      (await rights(id)).receipts &&
       (await settings(id)).receipts &&
       (await settings(target)).receipts;
     return m.$transaction(

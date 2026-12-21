@@ -14,10 +14,6 @@ import { safeText } from "@mrl/shared/profile";
 import { origin } from "./lib";
 import sharp from "sharp";
 export type Tx = Prisma.TransactionClient;
-export const paid = async (id: string) =>
-  !!(await members().subscription.findFirst({
-    where: { userId: id, state: "active", validUntil: { gt: new Date() } },
-  }));
 export async function verified(id: string) {
   await refreshVouches(id);
   return !!(await members().verification.findFirst({
