@@ -34,7 +34,7 @@ const db = new PrismaClient({ datasourceUrl: admin });
 const roles = {
   web: ["User", "RateBucket"],
   member:
-    "Profile Denomination Interest Intent ProfileInterest ProfileIntent Photo Media ModerationReview Verification Vouch PartnerRedemption Like Block Match Conversation Message Report Outbox".split(
+    "Profile Denomination Interest Intent ProfileInterest ProfileIntent Photo Media ModerationReview Verification Vouch PartnerRedemption Like Block Match Conversation Message Report Outbox Interaction Notification Device Call ShareDateRecord".split(
       " ",
     ),
   privacy: ["ChurchAffiliation"],
@@ -54,6 +54,12 @@ for (const [name, tables] of Object.entries(roles)) {
     );
   }
 }
+await db.$executeRawUnsafe(
+  'GRANT SELECT ON member_age, "Subscription" TO mrl_member',
+);
+await db.$executeRawUnsafe(
+  `DO $$ BEGIN CREATE POLICY member_paid ON "Subscription" FOR SELECT TO mrl_member USING(true); EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+);
 await db.$disconnect();
 const url = (k) =>
   admin.replace(
@@ -108,6 +114,9 @@ const web = spawn(
       DEV_MEDIA_DIR: process.cwd() + "/.local-media",
       LOCAL_SIMULATION: "1",
       CHAT_KEY: keys.chat,
+      LIVEKIT_URL: "ws://127.0.0.1:7880",
+      LIVEKIT_API_KEY: "devkey",
+      LIVEKIT_API_SECRET: "secret",
       PARTNER_KEY: keys.partner,
     },
     stdio: "inherit",

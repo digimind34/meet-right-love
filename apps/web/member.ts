@@ -83,14 +83,28 @@ export function details(
     prompts: p.prompts as { question: string; answer: string }[],
   };
 }
-export async function eligible(id: string, target?: string) {
+export async function eligible(id: string, target?: string | string[]) {
   const m = members();
   const blocked = await m.block.findMany({
     where: { OR: [{ actorId: id }, { targetId: id }] },
   });
-  const denied = [id, ...blocked.flatMap((b) => [b.actorId, b.targetId])];
+  const reports = await m.report.findMany({
+    where: { OR: [{ reporterId: id }, { subjectId: id }] },
+  });
+  const ended = await m.match.findMany({
+    where: { state: "ended", OR: [{ memberA: id }, { memberB: id }] },
+  });
+  const denied = [
+    id,
+    ...blocked.flatMap((b) => [b.actorId, b.targetId]),
+    ...reports.flatMap((r) => [r.reporterId, r.subjectId]),
+    ...ended.flatMap((x) => [x.memberA, x.memberB]),
+  ];
   const people = await db.user.findMany({
-    where: { status: "active", id: { notIn: denied, equals: target } },
+    where: {
+      status: "active",
+      id: { notIn: denied, in: typeof target === "string" ? [target] : target },
+    },
     select: { id: true, hideChurch: true, consentVersion: true },
     take: 50,
   });
@@ -120,6 +134,7 @@ export async function eligible(id: string, target?: string) {
   if (
     !result.ok ||
     !Array.isArray(result.ids) ||
+    result.ids.some((x) => !people.some((p) => p.id === x)) ||
     result.checked !== people.length
   )
     throw Error();

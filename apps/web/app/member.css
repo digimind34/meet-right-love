@@ -173,3 +173,56 @@
     padding: 0 6px;
   }
 }
+.member .tabs {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.tabs button {
+  padding: 10px;
+  font-size: 14px;
+}
+.tabs button[aria-pressed="false"] {
+  background: transparent;
+  color: var(--ink);
+}
+.member form,
+.thread {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.profileStrip {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+}
+.profileStrip img {
+  width: 100%;
+  flex: none;
+  aspect-ratio: 4/5;
+  object-fit: cover;
+  border-radius: 18px;
+  scroll-snap-align: start;
+}
+.thread > div {
+  padding: 12px 16px;
+  border-radius: 16px;
+  max-width: 88%;
+  background: #364642;
+  justify-self: start;
+  overflow-wrap: anywhere;
+}
+.thread .mine {
+  background: #285b4d;
+  justify-self: end;
+}
+.thread img,
+.thread audio,
+.stage video {
+  max-width: 100%;
+}
+.member summary {
+  cursor: pointer;
+  padding: 10px 0;
+}

@@ -197,7 +197,13 @@ export async function upload(id: string, f: FormData) {
     if (duplicate) state = "review";
     if (state === "approved") await object(key, final);
     const row = await tx.media.create({
-      data: { ownerId: id, purpose: "profile", digest, objectKey: key, state },
+      data: {
+        ownerId: id,
+        purpose: f.get("purpose") === "chat" ? "chat" : "profile",
+        digest,
+        objectKey: key,
+        state,
+      },
     });
     await tx.moderationReview.create({
       data: {

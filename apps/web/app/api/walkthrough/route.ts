@@ -2,14 +2,14 @@ import { fixtureId, sandbox } from "../../../sandbox";
 import { db } from "@mrl/db";
 import { NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
-import { limit } from "../../../lib";
+import { limit, origin as appOrigin } from "../../../lib";
 export async function POST(req: Request) {
-  const origin = new URL(req.url).origin;
+  const origin = appOrigin();
   if (!sandbox() || req.headers.get("origin") !== origin)
     return new Response(null, { status: 403 });
   const clear =
     ((await req.formData()) as unknown as FormData).get("mode") === "exit";
-  if (!clear && !(await limit("walkthrough")))
+  if (!clear && !(await limit("walkthrough", randomBytes(8).toString("hex"))))
     return new Response("Try later", { status: 429 });
   const token = randomBytes(32).toString("hex");
   if (!clear) await db.user.create({ data: { authId: fixtureId(token) } });

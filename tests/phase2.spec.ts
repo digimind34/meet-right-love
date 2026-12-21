@@ -7,6 +7,10 @@ test.use({
   baseURL,
   viewport: { width: 390, height: 844 },
   launchOptions: {
+    args: [
+      "--use-fake-device-for-media-stream",
+      "--use-fake-ui-for-media-stream",
+    ],
     channel: process.platform === "win32" ? "msedge" : undefined,
   },
 });
@@ -174,8 +178,63 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
     const ada = (await find(c, "Ada")).id,
       tolu = (await find(a, "Tolu")).id;
     expect((await api(b, "like", { target: ada })).matched).toBeUndefined();
-    expect((await api(a, "like", { target: tolu })).matched).toBe(false);
-    expect((await api(c, "like", { target: ada })).matched).toBe(true);
+    const grace = (await find(a, "Grace")).id,
+      chidi = (await find(d, "Chidi")).id;
+    const db = new PrismaClient({
+      datasourceUrl: "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
+    });
+    try {
+      const others = await db.user.findMany({
+        where: { id: { notIn: [ada, tolu, grace, chidi] } },
+        take: 29,
+      });
+      expect(others.length).toBe(29);
+      await db.like.createMany({
+        data: others
+          .slice(0, 25)
+          .map((x) => ({ actorId: grace, targetId: x.id, decision: "like" })),
+      });
+      expect((await api(d, "like", { target: ada })).status).toBe(429);
+      await db.subscription.create({
+        data: {
+          userId: grace,
+          providerRef: randomUUID(),
+          plan: "plus",
+          state: "active",
+          validUntil: new Date(Date.now() + 3600000),
+        },
+      });
+      expect((await api(d, "like", { target: ada })).matched).toBe(false);
+      await db.like.createMany({
+        data: others
+          .slice(25)
+          .map((x) => ({ actorId: grace, targetId: x.id, decision: "like" })),
+      });
+      expect((await api(d, "like", { target: tolu })).status).toBe(429);
+      expect(
+        (await api(d, "request", { target: chidi, message: "Hello there" })).ok,
+      ).toBe(true);
+      expect((await api(b, "acceptRequest", { target: grace })).matched).toBe(
+        true,
+      );
+      expect((await api(b, "unmatch", { target: grace })).ok).toBe(true);
+      expect(
+        (await api(d, "chat", { target: chidi })).messages,
+      ).toBeUndefined();
+    } finally {
+      await db.$disconnect();
+    }
+    const likes = await Promise.all([
+      api(a, "like", { target: tolu }),
+      api(c, "like", { target: ada }),
+    ]);
+    expect(likes.map((x) => x.matched).sort()).toEqual([false, true]);
+    expect(
+      (await api(a, "inbox")).cards.filter(
+        (x: { id: string }) => x.id === tolu,
+      ),
+    ).toHaveLength(1);
+    expect((await api(a, "openers", { target: tolu })).openers).toHaveLength(3);
     expect(
       (await api(a, "chat", { target: tolu, message: "Good afternoon" }))
         .messages[0].mine,
@@ -183,12 +242,81 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
     expect((await api(c, "chat", { target: ada })).messages[0].text).toBe(
       "Good afternoon",
     );
+    const media = await (
+      await a.request.post(baseURL + "/api/member", {
+        multipart: {
+          purpose: "chat",
+          demo: "illustration",
+          x: ".5",
+          y: ".5",
+          zoom: "0",
+        },
+        headers: { Origin: baseURL },
+      })
+    ).json();
+    expect(media.id).toBeTruthy();
+    expect(
+      (await api(a, "chat", { target: tolu, image: media.id })).messages.at(-1)
+        .image,
+    ).toBe(media.id);
+    const attachment = () =>
+      c.request.get(baseURL + "/api/member?attachment=" + media.id);
+    expect((await attachment()).ok()).toBe(true);
     const badges = async (p: Page) =>
       (await (await p.request.get(baseURL + "/api/member")).json()).badges;
     expect(await badges(a)).toEqual([]);
     expect(await badges(c)).toEqual([]);
     expect((await api(c, "verify", "selfie")).ok).toBeTruthy();
     expect(await badges(c)).toEqual(["Real Person"]);
+    expect(
+      (await api(a, "call", { target: tolu, action: "invite" })).error,
+    ).toContain("badge");
+    expect(
+      (await api(c, "call", { target: ada, action: "invite" })).ringing,
+    ).toBe(true);
+    expect(
+      (await api(a, "call", { target: tolu, action: "accept" })).token,
+    ).toBeTruthy();
+    expect(
+      (await api(c, "call", { target: ada, action: "join" })).token,
+    ).toBeTruthy();
+    expect((await api(a, "call", { target: tolu, action: "end" })).ended).toBe(
+      true,
+    );
+    if (process.env.TEST_VIDEO) {
+      for (const p of [a, c]) {
+        await p.goto("/discover");
+        await btn(p, "Inbox").click();
+        await p.getByRole("button", { name: /^Chat/ }).first().click();
+        await p.getByText("Good afternoon", { exact: true }).waitFor();
+      }
+      await btn(c, "Invite to video").click();
+      await btn(a, "Accept video").click({ timeout: 15000 });
+      await btn(c, "Join video").click({ timeout: 15000 });
+      for (const p of [a, c])
+        await expect(p.locator(".stage video")).toHaveCount(2, {
+          timeout: 25000,
+        });
+      await btn(c, "End call").click();
+      await expect(a.locator(".stage video")).toHaveCount(0, {
+        timeout: 10000,
+      });
+    }
+    const date = {
+      contacts: ["test@example.test"],
+      time: new Date(Date.now() + 3600000).toISOString(),
+      venue: "Public library",
+    };
+    expect((await api(a, "share", { target: tolu, ...date })).error).toContain(
+      "badge",
+    );
+    const link = (await api(c, "share", { target: ada, ...date })).links[0];
+    const reveal = () =>
+      a.request.post(baseURL + "/api/date", {
+        headers: { Origin: baseURL },
+        data: { token: new URL(link.url).hash.slice(1) },
+      });
+    expect((await (await reveal()).json()).venue).toBe(date.venue);
     expect((await api(d, "verify", "id")).ok).toBeTruthy();
     expect(await badges(d)).toEqual(["ID Verified"]);
     const token = (await api(b, "demo")).code;
@@ -203,7 +331,13 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
     expect(await badges(a)).toEqual(["Community Vouched"]);
     await api(a, "privacy", { hide: false });
     expect(await find(b, "Ada")).toBeTruthy();
-    await api(a, "block", { target: tolu });
+    expect((await api(a, "block", { target: tolu })).ok).toBeTruthy();
+    expect((await attachment()).ok()).toBe(false);
+    expect((await reveal()).status()).toBe(503);
+    expect((await api(c, "chat", { target: ada })).messages).toBeUndefined();
+    expect(
+      (await api(b, "report", { target: ada, reason: "Other" })).ok,
+    ).toBeTruthy();
     expect(await find(c, "Ada")).toBeUndefined();
     await Promise.all(calls);
     expect(leaks).toEqual([]);

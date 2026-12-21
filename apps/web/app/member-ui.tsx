@@ -17,12 +17,7 @@ import {
   type Draft,
 } from "@mrl/shared/profile";
 import "./member.css";
-type Card = Draft & {
-  id: string;
-  badges: string[];
-  liked: boolean;
-  matched: boolean;
-};
+import Social from "./social-ui";
 type Account = {
   local: boolean;
   active: boolean;
@@ -135,7 +130,6 @@ export default function Member({
     [church, setChurch] = useState(""),
     [busy, setBusy] = useState(false),
     [note, setNote] = useState(""),
-    [cards, setCards] = useState<Card[]>([]),
     [code, setCode] = useState(""),
     [invite, setInvite] = useState(""),
     [qr, setQr] = useState(""),
@@ -144,11 +138,7 @@ export default function Member({
     [zoom, setZoom] = useState(0),
     [x, setX] = useState(0.5),
     [y, setY] = useState(0.5),
-    [blur, setBlur] = useState(false),
-    [chat, setChat] = useState(""),
-    [messages, setMessages] = useState<{ mine: boolean; text: string }[]>([]),
-    [message, setMessage] = useState(""),
-    [reason, setReason] = useState("Harassment");
+    [blur, setBlur] = useState(false);
   const crop = useRef<HTMLCanvasElement>(null);
   function patch(values: Partial<Draft>) {
     setD((prev) => ({ ...prev, ...values }));
@@ -173,10 +163,6 @@ export default function Member({
     setA(account);
     setD(account.draft);
     if (first && account.active) setStep(8);
-    if (screen === "discover" && account.active) {
-      setCards([]);
-      setCards((await request("browse")).cards);
-    }
   }
   useEffect(() => {
     void run(() => load(true));
@@ -779,108 +765,10 @@ export default function Member({
       )}
     </>
   );
-  async function conversation(target: string, send = false) {
-    const r = await request("chat", {
-      target,
-      message: send ? message : undefined,
-    });
-    setChat(target);
-    setMessages(r.messages);
-    setMessage("");
-  }
-  const discover = (
-    <>
-      <h1>Discover</h1>
-      {!a?.active ? (
-        <a href="/onboarding">Complete your profile to browse</a>
-      ) : !cards.length ? (
-        <p>No eligible profiles right now. Check back soon.</p>
-      ) : (
-        cards.map((p) => (
-          <article key={p.id}>
-            <img src={photo(p.photos[0])} alt="Profile" />
-            <h2>{p.name}</h2>
-            <p>
-              {p.city} · {p.denomination}
-            </p>
-            <p>{p.badges.join(" · ")}</p>
-            <p>{p.intents.join(" · ")}</p>
-            <strong>{p.prompts[0].question}</strong>
-            <p>{p.prompts[0].answer}</p>
-            {p.matched ? (
-              <button onClick={() => run(() => conversation(p.id))}>
-                Open chat
-              </button>
-            ) : (
-              <button
-                disabled={p.liked}
-                onClick={() =>
-                  run(async () => {
-                    await request("like", { target: p.id });
-                    await load();
-                  })
-                }
-              >
-                {p.liked ? "Liked" : "Like"}
-              </button>
-            )}
-            {chat === p.id && (
-              <>
-                {messages.map((m, i) => (
-                  <p key={i}>
-                    {m.mine ? "You" : p.name} · {m.text}
-                  </p>
-                ))}
-                <label>
-                  Message
-                  <input
-                    maxLength={240}
-                    value={message}
-                    onChange={(e) => setMessage(e.target.value)}
-                  />
-                </label>
-                <button onClick={() => run(() => conversation(p.id, true))}>
-                  Send
-                </button>
-              </>
-            )}
-            <details>
-              <summary>Safety</summary>
-              <Select
-                label="Report reason"
-                items={[
-                  "Harassment",
-                  "Impersonation",
-                  "Underage",
-                  "Scam",
-                  "Unsafe image",
-                  "Other",
-                ]}
-                value={reason}
-                change={setReason}
-              />
-              {["report", "block"].map((op) => (
-                <button
-                  className="secondary"
-                  key={op}
-                  onClick={() =>
-                    run(async () => {
-                      await request(op, { target: p.id, reason });
-                      await load();
-                      setNote(
-                        op === "block" ? "Blocked." : "Report submitted.",
-                      );
-                    })
-                  }
-                >
-                  {op === "block" ? "Block" : "Send report"}
-                </button>
-              ))}
-            </details>
-          </article>
-        ))
-      )}
-    </>
+  const discover = a?.active ? (
+    <Social simulated={a.local} verified={a.badges.length > 0} />
+  ) : (
+    <a href="/onboarding">Complete your profile to browse</a>
   );
   return (
     <main className="member">
