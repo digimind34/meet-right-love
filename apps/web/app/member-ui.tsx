@@ -10,7 +10,6 @@ import {
   genders,
   intents,
   interests,
-  orientations,
   progress,
   questions,
   safeText,
@@ -207,7 +206,7 @@ export default function Member({
       return setNote(
         age(d.dob) < 18
           ? "Enter a valid birth date. You must be 18 or older."
-          : "Enter your first name, gender and orientation.",
+          : "Enter your first name and gender.",
       );
     if (step === 1 && !d.denomination)
       return setNote("Choose your denomination.");
@@ -414,12 +413,6 @@ export default function Member({
             items={genders}
             value={d.gender}
             change={(gender) => patch({ gender })}
-          />
-          <Select
-            label="Orientation · private"
-            items={orientations}
-            value={d.orientation}
-            change={(orientation) => patch({ orientation })}
           />
         </>
       )}

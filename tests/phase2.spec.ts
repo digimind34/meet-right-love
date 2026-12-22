@@ -100,13 +100,13 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
     await expect(page.getByText("No matches yet")).toBeVisible();
     await page.goto("/onboarding");
     await expect(page.getByLabel("First name")).toBeVisible();
+    await expect(page.getByLabel(/Orientation/)).toHaveCount(0);
     await axe(page, "onboarding");
     const draft = {
       acceptTerms: true,
       name: ["Ada", "Chidi", "Tolu", "Grace"][i],
       dob: "1996-01-12",
       gender: "Woman",
-      orientation: "Straight",
       denomination: "Anglican",
       intents: ["Dating", "Open to relocate"],
       interests: ["Reading"],
@@ -124,7 +124,6 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
       await page.getByLabel("First name").fill("Ada");
       await page.getByLabel("Date of birth").fill("2015-01-01");
       await page.getByLabel("Gender").selectOption("Woman");
-      await page.getByLabel("Orientation").selectOption("Straight");
       await next();
       await expect(page.getByText(/valid birth date/)).toBeVisible();
       await page.getByLabel("Date of birth").fill(draft.dob);

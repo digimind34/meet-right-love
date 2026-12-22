@@ -99,7 +99,6 @@ async function get(req: Request) {
       draft: p
         ? {
             ...details(p),
-            orientation: (p.preferences as { orientation: string }).orientation,
             dob: user.dob?.toISOString().slice(0, 10),
             hide: user.hideChurch,
           }
@@ -157,7 +156,7 @@ async function save(id: string, raw: unknown) {
     const values = {
       displayName: data.name,
       gender: data.gender,
-      preferences: { orientation: data.orientation },
+      preferences: {},
       denominationId: denomination.id,
       prompts: data.prompts,
       city: data.city,
