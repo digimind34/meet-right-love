@@ -434,7 +434,12 @@ export default function Social({
             </details>
             {p ? (
               <article key={p.id}>
-                <div className="profileStrip">
+                <div
+                  className="profileStrip"
+                  role="region"
+                  aria-label={p.name + " profile photos"}
+                  tabIndex={0}
+                >
                   {p.photos.map((i) => (
                     <PrivateImage
                       key={i}
