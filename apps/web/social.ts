@@ -1,3 +1,4 @@
+import { mediaUrl } from "./media-links";
 import { rights } from "./entitlements";
 import { openers } from "./openers";
 import { client } from "./lib";
@@ -196,7 +197,15 @@ async function chat(
     messages: rows.reverse().map((row) => {
       const value = decrypt<Body | string>(cid, row.ciphertext!);
       return {
-        ...(typeof value === "string" ? { text: value } : value),
+        ...(typeof value === "string"
+          ? { text: value }
+          : {
+              ...value,
+              imageUrl: value.image
+                ? mediaUrl(id, "attachment", value.image)
+                : undefined,
+              voice: value.voice ? mediaUrl(id, "voice", row.id) : undefined,
+            }),
         id: row.id,
         mine: row.senderId === id,
         read: receipts && row.senderId === id && !!row.readAt,
@@ -505,4 +514,29 @@ export async function chatImage(id: string, mediaId: string) {
   )
     throw Error();
   return object(message.mediaIdRef.objectKey);
+}
+export async function chatVoice(id: string, messageId: string) {
+  const msg = await members().message.findUniqueOrThrow({
+    where: { id: messageId },
+    include: { conversationIdRef: { include: { matchIdRef: true } } },
+  });
+  const pair = msg.conversationIdRef.matchIdRef;
+  if (
+    pair.state !== "active" ||
+    ![pair.memberA, pair.memberB].includes(id) ||
+    !(await usable(id, id === pair.memberA ? pair.memberB : pair.memberA))
+  )
+    throw Error();
+  const { voice } = decrypt<Body>(msg.conversationId, msg.ciphertext!);
+  const match = voice?.match(
+    /^data:(audio\/(?:webm|mp4|ogg))(?:;codecs=opus)?;base64,(.+)$/,
+  );
+  if (!match) throw Error();
+  return new Response(new Uint8Array(Buffer.from(match[2], "base64")), {
+    headers: {
+      "Content-Type": match[1],
+      "Cache-Control": "private,no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }

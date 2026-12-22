@@ -347,8 +347,16 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
       (await api(a, "chat", { target: tolu, image: media.id })).messages.at(-1)
         .image,
     ).toBe(media.id);
-    const attachment = () =>
-      c.request.get(baseURL + "/api/member?attachment=" + media.id);
+    const signed = (await api(c, "chat", { target: ada })).messages.at(
+      -1,
+    ).imageUrl;
+    expect(
+      (
+        await c.request.get(baseURL + "/api/member?attachment=" + media.id)
+      ).ok(),
+    ).toBe(false);
+    expect((await a.request.get(baseURL + signed)).ok()).toBe(false);
+    const attachment = () => c.request.get(baseURL + signed);
     expect((await attachment()).ok()).toBe(true);
     expect(
       (
@@ -436,7 +444,7 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
     const visible = await find(b, "Ada");
     expect(visible).toBeTruthy();
     const photo = () =>
-      b.request.get(baseURL + "/api/member?photo=" + visible.photos[0]);
+      b.request.get(baseURL + visible.photoLinks[visible.photos[0]]);
     expect((await photo()).ok()).toBe(true);
     expect((await api(b, "like", { target: ada })).matched).toBe(false);
     await api(a, "privacy", { hide: true });

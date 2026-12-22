@@ -55,8 +55,22 @@ createServer(async (req, res) => {
     const { id, at, op, name, targets, hide, text } = JSON.parse(raw);
     if (!id || !Number.isFinite(at) || Math.abs(Date.now() - at) > 10000)
       throw Error();
+    if (op === "filter" && (!Array.isArray(targets) || targets.length > 50))
+      throw Error();
+    const rows = await db.churchAffiliation.findMany({
+      where: {
+        userId: {
+          in: [
+            id,
+            ...(op === "filter"
+              ? targets.map((p: { id: string }) => p.id)
+              : []),
+          ],
+        },
+      },
+    });
     const read = async (userId: string) => {
-      const row = await db.churchAffiliation.findUnique({ where: { userId } });
+      const row = rows.find((r) => r.userId === userId);
       if (!row) return "";
       if (row.keyVersion !== 1) throw Error();
       const key = open(Buffer.from(row.wrappedKey), master, userId);
@@ -109,4 +123,4 @@ createServer(async (req, res) => {
     res.statusCode = 503;
     res.end("{}");
   }
-}).listen(4011, "127.0.0.1");
+}).listen(Number(process.env.LOCAL_PRIVACY_PORT || 4011), "127.0.0.1");

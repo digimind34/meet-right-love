@@ -1,3 +1,4 @@
+import { photoLinks } from "./media-links";
 import { rights } from "./entitlements";
 import { Prisma } from "@prisma/client";
 import { encrypt, decrypt } from "./comms";
@@ -73,6 +74,7 @@ export async function cards(id: string, ids: string[]) {
   });
   return allowed.map((p) => ({
     ...details(p),
+    photoLinks: photoLinks(id, details(p).photos),
     id: p.userId,
     badges: [
       ...new Set(

@@ -6,6 +6,12 @@ import { spawn } from "node:child_process";
 import { parseEnv } from "node:util";
 const ci =
   process.env.GITHUB_ACTIONS === "true" && process.argv.includes("--check");
+const loadDb =
+  process.argv.includes("--check") &&
+  !ci &&
+  /^mrl_load_[a-f0-9]{12}$/.test(process.env.LOCAL_LOAD_DB || "")
+    ? process.env.LOCAL_LOAD_DB
+    : null;
 const local = ci
   ? {
       DATABASE_URL: process.env.DATABASE_URL,
@@ -30,7 +36,8 @@ if (!existsSync(file))
     { mode: 0o600, flag: "wx" },
   );
 const keys = parseEnv(readFileSync(file, "utf8"));
-const db = new PrismaClient({ datasourceUrl: admin });
+const database = loadDb ? admin.replace(/postgres$/, loadDb) : admin;
+const db = new PrismaClient({ datasourceUrl: database });
 const roles = {
   web: ["User", "RateBucket"],
   member:
@@ -71,7 +78,7 @@ await db.$executeRawUnsafe(
 );
 await db.$disconnect();
 const url = (k) =>
-  admin.replace(
+  database.replace(
     ci ? "postgres:local_ci" : "postgres:postgres",
     "mrl_" + k + ":" + keys[k],
   );

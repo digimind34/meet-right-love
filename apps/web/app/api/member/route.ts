@@ -1,3 +1,10 @@
+import {
+  checkMedia,
+  imageResponse,
+  photoLinks,
+  mediaUrl,
+} from "../../../media-links";
+import { chatVoice } from "../../../social";
 import { assess, device, record, restrict } from "../../../trust";
 import { scam } from "../../../risk";
 import { social, chatImage } from "../../../social";
@@ -39,20 +46,16 @@ export async function GET(req: Request) {
     const user = await current(),
       id = user.id,
       m = members();
-    const attachment = new URL(req.url).searchParams.get("attachment");
-    if (attachment)
-      return new Response(
-        new Uint8Array(await chatImage(id, z.uuid().parse(attachment))),
-        {
-          headers: {
-            "Content-Type": "image/jpeg",
-            "Cache-Control": "private,no-store",
-            "X-Content-Type-Options": "nosniff",
-          },
-        },
+    const params = new URL(req.url).searchParams;
+    if (params.has("voice"))
+      return await chatVoice(id, checkMedia(id, "voice", params));
+    if (params.has("attachment"))
+      return await imageResponse(
+        await chatImage(id, checkMedia(id, "attachment", params)),
+        params,
       );
-    const photo = new URL(req.url).searchParams.get("photo");
-    if (photo) {
+    if (params.has("photo")) {
+      const photo = checkMedia(id, "photo", params);
       const media = await m.media.findFirstOrThrow({
         where: {
           id: z.uuid().parse(photo),
@@ -67,13 +70,7 @@ export async function GET(req: Request) {
         )
       )
         throw Error();
-      return new Response(new Uint8Array(await object(media.objectKey)), {
-        headers: {
-          "Content-Type": "image/jpeg",
-          "Cache-Control": "private,no-store",
-          "X-Content-Type-Options": "nosniff",
-        },
-      });
+      return await imageResponse(await object(media.objectKey), params);
     }
     const p = await m.profile.findUnique({ where: { userId: id }, include });
     await refreshVouches(id);
@@ -88,6 +85,7 @@ export async function GET(req: Request) {
       local: local(),
       badges: proofs.map((v) => v.badge).filter(Boolean),
       configured: result.configured,
+      photoLinks: photoLinks(id, p ? details(p).photos : []),
       draft: p
         ? {
             ...details(p),
@@ -217,8 +215,14 @@ export async function POST(req: Request) {
         !(await limit("photo", id))
       )
         return reply({ error: "Photo limit reached. Try later." }, 429);
+      const uploaded = await upload(
+        id,
+        (await req.formData()) as unknown as FormData,
+      );
       return reply(
-        await upload(id, (await req.formData()) as unknown as FormData),
+        "id" in uploaded
+          ? { ...uploaded, url: mediaUrl(id, "photo", uploaded.id) }
+          : uploaded,
       );
     }
     if (!req.headers.get("content-type")?.startsWith("application/json"))

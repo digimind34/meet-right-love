@@ -18,7 +18,9 @@ import {
 } from "@mrl/shared/profile";
 import "./member.css";
 import Social from "./social-ui";
+import { PrivateImage } from "./private-image";
 type Account = {
+  photoLinks: Record<string, string>;
   local: boolean;
   active: boolean;
   draft: Draft;
@@ -47,7 +49,6 @@ const subtitles = [
   "Your congregation stays private regardless of this setting.",
   "Optional badges unlock video calls and Share Date. Browse, match and chat without any badge.",
 ];
-const photo = (id: string) => "/api/member?photo=" + id;
 async function request(op?: string, data?: unknown) {
   const res = await fetch(
     "/api/member",
@@ -258,6 +259,9 @@ export default function Member({
       }))
         body.set(key, String(val));
       const r = await request("upload", body);
+      setA((a) =>
+        a ? { ...a, photoLinks: { ...a.photoLinks, [r.id]: r.url } } : a,
+      );
       patch({ photos: [...d.photos, r.id] });
       setFile(undefined);
       setZoom(0);
@@ -466,7 +470,11 @@ export default function Member({
           <div className="gallery">
             {d.photos.map((id, i) => (
               <div key={id}>
-                <img src={photo(id)} alt={"Photo " + (i + 1)} />
+                <PrivateImage
+                  small
+                  url={a?.photoLinks[id]}
+                  alt={"Photo " + (i + 1)}
+                />
                 <div className="row">
                   {i > 0 && (
                     <button
