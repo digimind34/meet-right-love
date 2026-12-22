@@ -31,19 +31,12 @@ export function candidateQuery(
   after?: Candidate,
 ) {
   return Prisma.sql`
-WITH viewer AS MATERIALIZED (select "userId",location,"denominationId", ARRAY(SELECT "intentId" FROM "ProfileIntent" WHERE "profileId"=v.id) goals from "Profile" v where "userId"=${id}::uuid), goals AS (
- SELECT "profileId", count(*) AS total, count(*) FILTER(WHERE "intentId"=ANY(me.goals)) AS common
- FROM "ProfileIntent" CROSS JOIN viewer me GROUP BY "profileId"
-), scored AS (
- SELECT p."userId" AS id, a.years,
+WITH viewer AS MATERIALIZED (select "userId",location,"denominationId", ARRAY(SELECT "intentId" FROM "ProfileIntent" WHERE "profileId"=v.id) goals from "Profile" v where "userId"=${id}::uuid), candidates AS MATERIALIZED (
+ -- Bound expensive intent/boost/verification scoring to a deterministic nearby pool.
+ SELECT p.id AS profile_id, p."userId" AS id, p."denominationId", a.years,
  round(ST_Distance(p.location,me.location)/1000)::int km,
- (CASE WHEN p."denominationId"=me."denominationId" AND d.slug<>'Other' THEN 30 ELSE 0 END
- + coalesce(round(45.0*g.common/nullif(g.total+cardinality(me.goals)-g.common,0)),0)
- + greatest(0,25-round(ST_Distance(p.location,me.location)/4000)))::int AS score,
- CASE WHEN boost."userId" IS NOT NULL THEN 8 ELSE 0 END +
- CASE WHEN EXISTS(SELECT FROM "Verification" v WHERE v."userId"=p."userId" AND v.status='approved' AND v.badge IS NOT NULL AND (v."expiresAt" IS NULL OR v."expiresAt">now())) THEN 3 ELSE 0 END AS bonus
+ ST_Distance(p.location,me.location) AS distance_m
  FROM viewer me JOIN "Profile" p ON p."userId"<>me."userId"
- LEFT JOIN goals g ON g."profileId"=p.id LEFT JOIN public.active_boost boost ON boost."userId"=p."userId"
  JOIN LATERAL (SELECT years FROM member_age WHERE id=p."userId" OFFSET 0) a ON TRUE
  JOIN "Denomination" d ON d.id=p."denominationId"
  WHERE p."publishedAt" IS NOT NULL AND a.years BETWEEN ${f.min} AND ${f.max}
@@ -57,6 +50,20 @@ WITH viewer AS MATERIALIZED (select "userId",location,"denominationId", ARRAY(SE
  AND NOT EXISTS(SELECT FROM "Report" r WHERE (r."reporterId",r."subjectId") IN ((me."userId",p."userId"),(p."userId",me."userId")))
  AND NOT EXISTS(SELECT FROM "Match" m WHERE m."memberA"=least(me."userId",p."userId") AND m."memberB"=greatest(me."userId",p."userId"))
  AND NOT EXISTS(SELECT FROM "Interaction" x WHERE x.kind='request' AND x."actorId"=me."userId" AND x."targetId"=p."userId")
+ ORDER BY ST_Distance(p.location,me.location), p."userId" LIMIT 1000
+), goals AS (
+ SELECT pi."profileId", count(*) AS total, count(*) FILTER(WHERE pi."intentId"=ANY(me.goals)) AS common
+ FROM candidates c JOIN "ProfileIntent" pi ON pi."profileId"=c.profile_id CROSS JOIN viewer me GROUP BY pi."profileId"
+), scored AS (
+ SELECT c.id, c.years, c.km,
+ (CASE WHEN c."denominationId"=me."denominationId" AND d.slug<>'Other' THEN 30 ELSE 0 END
+ + coalesce(round(45.0*g.common/nullif(g.total+cardinality(me.goals)-g.common,0)),0)
+ + greatest(0,25-round(c.distance_m/4000)))::int AS score,
+ CASE WHEN boost."userId" IS NOT NULL THEN 8 ELSE 0 END +
+ CASE WHEN EXISTS(SELECT FROM "Verification" v WHERE v."userId"=c.id AND v.status='approved' AND v.badge IS NOT NULL AND (v."expiresAt" IS NULL OR v."expiresAt">now())) THEN 3 ELSE 0 END AS bonus
+ FROM candidates c CROSS JOIN viewer me
+ JOIN "Denomination" d ON d.id=c."denominationId"
+ LEFT JOIN goals g ON g."profileId"=c.profile_id LEFT JOIN public.active_boost boost ON boost."userId"=c.id
 ), ranked AS (SELECT *, score+bonus AS rank FROM scored)
 SELECT * FROM ranked
 ${after ? Prisma.sql`WHERE (-rank,km,id)>(${-after.rank},${after.km},${after.id}::uuid)` : Prisma.empty}
@@ -108,7 +115,9 @@ export async function feed(id: string, input: unknown) {
       id,
       rows.map((x) => x.id),
     );
-    const allowedById = new Map(allowed.map((profile) => [profile.id, profile]));
+    const allowedById = new Map(
+      allowed.map((profile) => [profile.id, profile]),
+    );
     for (const row of rows) {
       after = row;
       const p = allowedById.get(row.id);

@@ -1,11 +1,14 @@
 // Disposable loopback database only. Exercises production service functions after authentication.
 import { PrismaClient } from "@prisma/client";
 import { randomBytes, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { parseEnv } from "node:util";
 import { spawn, spawnSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
+import { Prisma } from "@prisma/client";
 const root = "postgresql://postgres:postgres@127.0.0.1:54322/";
 const dbName = "mrl_load_" + randomBytes(6).toString("hex");
 const keys = parseEnv(readFileSync(".env.dev-isolated", "utf8"));
@@ -32,6 +35,24 @@ function stats(values: number[]) {
     p95: values[Math.ceil(values.length * 0.95) - 1],
     max: values.at(-1),
   };
+}
+type PlanNode = {
+  "Node Type"?: string;
+  "Index Name"?: string;
+  "Actual Total Time"?: number;
+  "Actual Rows"?: number;
+  "Actual Loops"?: number;
+  Plans?: PlanNode[];
+};
+function planNodes(node: unknown, output: string[] = []): string[] {
+  if (!node || typeof node !== "object") return output;
+  const plan = node as PlanNode;
+  if (plan["Node Type"])
+    output.push(
+      `${plan["Node Type"]}${plan["Index Name"] ? ` [${plan["Index Name"]}]` : ""} actual=${plan["Actual Total Time"]}ms rows=${plan["Actual Rows"]} loops=${plan["Actual Loops"]}`,
+    );
+  for (const child of plan.Plans || []) planNodes(child, output);
+  return output;
 }
 async function main() {
   if (process.env.VERCEL || process.env.GITHUB_ACTIONS)
@@ -109,6 +130,27 @@ async function main() {
       "Match",
     ])
       await seed.$executeRawUnsafe('ANALYZE "' + table + '"');
+    // Feed imports the shared web Prisma client, so configure its disposable
+    // role before loading the query builder for EXPLAIN.
+    Object.assign(process.env, {
+      DATABASE_URL: login("web", 6),
+      MEMBER_DATABASE_URL: login("member", 48),
+    });
+    const { candidateQuery } = await import("../apps/web/feed");
+    const benchmarkFilters = {
+      intent: "Dating",
+      denomination: "Anglican",
+      min: 18,
+      max: 119,
+      distance: 300,
+      size: 10,
+    };
+    const explain = await seed.$queryRaw<
+      { "QUERY PLAN": { Plan?: PlanNode }[] }[]
+    >(
+      Prisma.sql`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${candidateQuery(ids[0], benchmarkFilters)}`,
+    );
+    const explainPlan = explain[0]?.["QUERY PLAN"]?.[0]?.Plan;
     const bridge = randomBytes(32).toString("hex");
     service = spawn(
       process.execPath,
@@ -158,44 +200,121 @@ async function main() {
         assert("messages" in result && result.messages?.length);
         serialChat.push(Math.round(performance.now() - start));
       }
+      const candidateSql: number[] = [],
+        cardPrivacyPipeline: number[] = [],
+        privacyBatch: number[] = [];
+      const first = await members().$queryRaw(
+        candidateQuery(ids[0], benchmarkFilters),
+      );
+      for (let i = 0; i < 30; i++) {
+        let t = performance.now();
+        const rows = await members().$queryRaw(
+          candidateQuery(ids[0], benchmarkFilters),
+        );
+        candidateSql.push(Math.round(performance.now() - t));
+        t = performance.now();
+        await social(ids[0], "browse", benchmarkFilters);
+        cardPrivacyPipeline.push(Math.round(performance.now() - t));
+        t = performance.now();
+        await privacy(ids[0], {
+          op: "filter",
+          hide: true,
+          targets: (first as { id: string }[]).map(({ id }) => ({
+            id,
+            hideChurch: true,
+          })),
+        });
+        privacyBatch.push(Math.round(performance.now() - t));
+        assert(rows.length > 0);
+      }
+      const candidateConcurrent: number[] = [];
+      await Promise.all(
+        Array.from({ length: 500 }, async () => {
+          const t = performance.now();
+          await members().$queryRaw(candidateQuery(ids[0], benchmarkFilters));
+          candidateConcurrent.push(Math.round(performance.now() - t));
+        }),
+      );
+      const privacyConcurrent: number[] = [];
+      await Promise.all(
+        Array.from({ length: 500 }, async () => {
+          const t = performance.now();
+          await privacy(ids[0], {
+            op: "filter",
+            hide: true,
+            targets: (first as { id: string }[]).map(({ id }) => ({
+              id,
+              hideChurch: true,
+            })),
+          });
+          privacyConcurrent.push(Math.round(performance.now() - t));
+        }),
+      );
       const chat: number[] = [],
         browse: number[] = [],
         failures: Record<string, number> = {};
       const start = performance.now();
-      await Promise.all(
-        ids.slice(0, 1000).map(async (id, i) => {
-          const writing = i < 500,
-            t = performance.now();
-          try {
-            const res = await social(
-              id,
-              writing ? "chat" : "browse",
-              writing
-                ? {
-                    target: ids[(i + 250) % 500],
-                    message: "Hello from the load test",
-                  }
-                : { intent: "Dating", denomination: "Anglican" },
-            );
-            if (
-              writing
-                ? !("messages" in res && res.messages?.length)
-                : !("cards" in res && res.cards?.length)
-            )
-              throw Error("empty");
-            (writing ? chat : browse).push(Math.round(performance.now() - t));
-          } catch (e) {
-            const kind = String((e as { code?: string }).code || "failed");
-            failures[kind] = (failures[kind] || 0) + 1;
-          }
-        }),
-      );
+      await Promise.all([members().$disconnect(), db.$disconnect()]);
+      const fixture = mkdtempSync(join(tmpdir(), "mrl-load6-"));
+      const idsFile = join(fixture, "ids.json");
+      writeFileSync(idsFile, JSON.stringify(ids));
+      try {
+        const workerCount = 8,
+          callsPerWorker = 125;
+        const children = Array.from({ length: workerCount }, (_, worker) => {
+          const child = spawn(
+            process.execPath,
+            ["--import", "tsx", "scripts/load6-worker.ts"],
+            {
+              env: {
+                ...process.env,
+                LOAD_IDS_FILE: idsFile,
+                LOAD_START: String(worker * callsPerWorker),
+                LOAD_COUNT: String(callsPerWorker),
+                DATABASE_URL: login("web", 2),
+                MEMBER_DATABASE_URL: login("member", 4),
+              },
+              stdio: ["ignore", "pipe", "pipe"],
+            },
+          );
+          let stdout = "",
+            stderr = "";
+          child.stdout.on("data", (chunk) => (stdout += chunk));
+          child.stderr.on("data", (chunk) => (stderr += chunk));
+          return new Promise<{ stdout: string; stderr: string; code: number }>(
+            (resolve) =>
+              child.on("close", (code) =>
+                resolve({ stdout, stderr, code: code ?? 1 }),
+              ),
+          );
+        });
+        const results = await Promise.all(children);
+        for (const result of results) {
+          if (result.code !== 0)
+            throw Error("Load worker failed: " + result.stderr.slice(-400));
+          const data = JSON.parse(result.stdout.trim().split(/\r?\n/).at(-1)!);
+          chat.push(...data.chat);
+          browse.push(...data.discovery);
+          for (const [kind, count] of Object.entries(data.failures))
+            failures[kind] = (failures[kind] || 0) + Number(count);
+        }
+      } finally {
+        rmSync(fixture, { recursive: true, force: true });
+      }
       console.log(
         JSON.stringify({
           concurrent: 1000,
+          topology:
+            "8 worker processes x 125 requests; member pool 4 and web pool 2 per worker; 48 aggregate app connections",
           profiles: ids.length,
           discoverySerial: stats(serialDiscovery),
           chatSerial: stats(serialChat),
+          candidateSql: stats(candidateSql),
+          cardPrivacyPipeline: stats(cardPrivacyPipeline),
+          privacyBatch: stats(privacyBatch),
+          candidateConcurrent500: stats(candidateConcurrent),
+          privacyConcurrent500: stats(privacyConcurrent),
+          explain: planNodes(explainPlan),
           elapsedMs: Math.round(performance.now() - start),
           chat: stats(chat),
           discovery: stats(browse),
