@@ -7,7 +7,10 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
-const db = new PrismaClient();
+import { boundedPoolUrl } from "@mrl/shared/backpressure";
+const db = new PrismaClient({
+  datasourceUrl: boundedPoolUrl(process.env.DATABASE_URL!),
+});
 const master = Buffer.from(process.env.AFFILIATION_KEY!, "hex"),
   bridge = process.env.PRIVACY_BRIDGE!;
 if (master.length !== 32 || !bridge)
@@ -55,8 +58,23 @@ createServer(async (req, res) => {
     const { id, at, op, name, targets, hide, text } = JSON.parse(raw);
     if (!id || !Number.isFinite(at) || Math.abs(Date.now() - at) > 10000)
       throw Error();
+    if (op === "filter" && (!Array.isArray(targets) || targets.length > 50))
+      throw Error();
+    const rows = await db.churchAffiliation.findMany({
+      where: {
+        userId: {
+          in: [
+            id,
+            ...(op === "filter"
+              ? targets.map((p: { id: string }) => p.id)
+              : []),
+          ],
+        },
+      },
+    });
+    const byUser = new Map(rows.map((row) => [row.userId, row]));
     const read = async (userId: string) => {
-      const row = await db.churchAffiliation.findUnique({ where: { userId } });
+      const row = byUser.get(userId);
       if (!row) return "";
       if (row.keyVersion !== 1) throw Error();
       const key = open(Buffer.from(row.wrappedKey), master, userId);
@@ -107,6 +125,7 @@ createServer(async (req, res) => {
     res.end(JSON.stringify({ ok: true, ids, checked: targets.length }));
   } catch {
     res.statusCode = 503;
+    res.setHeader("Retry-After", "3");
     res.end("{}");
   }
-}).listen(4011, "127.0.0.1");
+}).listen(Number(process.env.LOCAL_PRIVACY_PORT || 4011), "127.0.0.1");

@@ -210,6 +210,7 @@ async function main() {
       },
     };
     const stripeFixture = {
+      webhooks: stripe.webhooks,
       subscriptions: { retrieve: async () => sub },
     } as unknown as Stripe;
     const event = {
@@ -218,10 +219,37 @@ async function main() {
       type: "customer.subscription.updated",
       data: { object: { id: ref } },
     } as unknown as Stripe.Event;
-    await Promise.all([
-      reconcile(event, stripeFixture),
-      reconcile(event, stripeFixture),
-    ]);
+    const { stripeWebhook } = await import("../apps/web/webhook");
+    const signed = JSON.stringify(event);
+    process.env.STRIPE_WEBHOOK_SECRET = "whsec_local_fixture";
+    const signature = stripe.webhooks.generateTestHeaderString({
+      payload: signed,
+      secret: process.env.STRIPE_WEBHOOK_SECRET,
+    });
+    const replay = (body: string) =>
+      stripeWebhook(
+        new Request(base + "/api/stripe", {
+          method: "POST",
+          body,
+          headers: { "stripe-signature": signature },
+        }),
+        stripeFixture,
+      );
+    assert.equal((await replay(signed + " ")).status, 400);
+    const deliveries = await Promise.all([replay(signed), replay(signed)]);
+    assert.deepEqual(
+      deliveries.map((x) => x.status),
+      [204, 204],
+    );
+    assert.equal((await replay(signed)).status, 204);
+    assert.equal(
+      await db.paymentEvent.count({ where: { providerRef: event.id } }),
+      1,
+    );
+    assert.equal(await db.purchase.count({ where: { ref } }), 1);
+    console.log(
+      "Three signed deliveries of the same event through stripeWebhook produced one ledger record",
+    );
     assert.equal(await db.boost.count({ where: { userId: target } }), 1);
     assert.equal((await rights(target)).tier, "premium");
     sub.cancel_at_period_end = true;

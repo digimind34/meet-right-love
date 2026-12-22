@@ -2,7 +2,9 @@
 import { useState, useEffect, useRef } from "react";
 import { denominations, intents, genders } from "@mrl/shared/profile";
 import type { Room } from "livekit-client";
+import { PrivateImage } from "./private-image";
 type Profile = {
+  photoLinks: Record<string, string>;
   id: string;
   name: string;
   age: number;
@@ -34,6 +36,7 @@ type Result = {
     read: boolean;
     text?: string;
     image?: string;
+    imageUrl?: string;
     voice?: string;
   }[];
   typing?: boolean;
@@ -431,9 +434,18 @@ export default function Social({
             </details>
             {p ? (
               <article key={p.id}>
-                <div className="profileStrip">
+                <div
+                  className="profileStrip"
+                  role="region"
+                  aria-label={p.name + " profile photos"}
+                  tabIndex={0}
+                >
                   {p.photos.map((i) => (
-                    <img key={i} alt="Profile" src={"/api/member?photo=" + i} />
+                    <PrivateImage
+                      key={i}
+                      alt={p.name + " profile photo"}
+                      url={p.photoLinks[i]}
+                    />
                   ))}
                 </div>
                 <h2>
@@ -483,6 +495,7 @@ export default function Social({
                   >
                     <input
                       required
+                      aria-label="Message request"
                       name="body"
                       placeholder="Introduce yourself"
                     />
@@ -590,12 +603,11 @@ export default function Social({
                 <div key={m.id} className={m.mine ? "mine" : ""}>
                   {m.text}
                   {m.image && (
-                    <img
-                      alt="Shared"
-                      src={"/api/member?attachment=" + m.image}
-                    />
+                    <PrivateImage alt="Shared photo" url={m.imageUrl} />
                   )}
-                  {m.voice && <audio controls src={m.voice} />}
+                  {m.voice && (
+                    <audio controls aria-label="Voice note" src={m.voice} />
+                  )}
                   {m.read && <small> · Read</small>}
                 </div>
               ))}
@@ -624,6 +636,7 @@ export default function Social({
             >
               <input
                 required
+                aria-label="Message"
                 placeholder="Write a message"
                 value={draft}
                 onChange={(e) => {
@@ -701,12 +714,23 @@ export default function Social({
                   }}
                 >
                   <input
+                    aria-label="Trusted contacts"
                     name="contacts"
                     required
                     placeholder="Email or +phone, comma separated"
                   />
-                  <input type="datetime-local" required name="time" />
-                  <input name="venue" required placeholder="Meeting place" />
+                  <input
+                    aria-label="Planned date and time"
+                    type="datetime-local"
+                    required
+                    name="time"
+                  />
+                  <input
+                    aria-label="Meeting place"
+                    name="venue"
+                    required
+                    placeholder="Meeting place"
+                  />
                   <button>Create private links</button>
                 </form>
                 {share.links?.map((l) => (

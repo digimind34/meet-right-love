@@ -14,7 +14,6 @@ test("optional identity and congregation do not lower completeness", () => {
     ...empty,
     name: "Ada",
     gender: "Woman",
-    orientation: "Straight",
     dob: "1990-05-03",
     denomination: "Other",
     interests: ["Reading"],

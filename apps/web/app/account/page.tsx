@@ -238,7 +238,7 @@ export default function AccountPage() {
                 });
               }}
             >
-              <select name="reason">
+              <select name="reason" aria-label="Appeal reason">
                 {[
                   "Mistaken restriction",
                   "Compromised account",

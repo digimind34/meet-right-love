@@ -188,3 +188,25 @@ img {
 .member .hint {
   overflow-wrap: anywhere;
 }
+:focus-visible {
+  outline: 3px solid #ffd7aa;
+  outline-offset: 4px;
+}
+a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+input:not([type="checkbox"]),
+select,
+textarea {
+  border-color: #849b95;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

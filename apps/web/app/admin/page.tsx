@@ -11,7 +11,7 @@ type Queue = {
     subject: string;
     detail: string;
   }[];
-  media: { id: string; ownerId: string }[];
+  media: { id: string; ownerId: string; url: string }[];
 };
 type Detail = {
   risk: Record<string, number>;
@@ -148,7 +148,7 @@ export default function Admin() {
             <h2>Manual photo review</h2>
             {q.media.map((r) => (
               <article key={r.id}>
-                <img src={"/api/admin?id=" + r.id} alt="Awaiting review" />
+                <img src={r.url} alt="Awaiting review" />
                 {lookup(r.ownerId)}
                 {decide("approve", r.ownerId, r.id)}
                 {decide("reject", r.ownerId, r.id)}

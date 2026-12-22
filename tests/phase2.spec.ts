@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 import { PrismaClient } from "@prisma/client";
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
@@ -27,6 +28,10 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
     name = "PrivateBranch" + randomUUID().replaceAll("-", "");
   const leaks: string[] = [];
   const calls: Promise<void>[] = [];
+  let ada = "",
+    chidi = "",
+    tolu = "",
+    grace = "";
   async function api(p: Page, op: string, data?: unknown) {
     const result = await p.request.post(baseURL + "/api/member", {
       data: { op, data },
@@ -36,8 +41,19 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
     expect(text.includes(name)).toBeFalsy();
     return { status: result.status(), ...JSON.parse(text) };
   }
-  const btn = (p: Page, n: string) =>
+  const btn = (p: Page, n: string | RegExp) =>
     p.getByRole("button", { name: n, exact: true });
+  const axe = async (p: Page, label: string) => {
+    const result = await new AxeBuilder({ page: p })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(
+      result.violations.map(
+        (v) =>
+          `${label}: ${v.id} ${v.nodes.map((n) => n.target.join(",")).join("; ")}`,
+      ),
+    ).toEqual([]);
+  };
   async function account(i: number) {
     const email = "member" + randomUUID() + "@example.test",
       password = randomUUID() + "Aa!";
@@ -50,10 +66,12 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
     });
     if (r.error) throw r.error;
     ids.push(r.data.user!.id);
-    const page = await browser.newPage({
+    const context = await browser.newContext({
       baseURL,
       viewport: { width: 390, height: 844 },
+      extraHTTPHeaders: { "x-vercel-forwarded-for": `192.0.2.${i + 1}` },
     });
+    const page = await context.newPage();
     page.setDefaultTimeout(6500);
     pages.push(page);
     page.on("response", (res) => {
@@ -82,12 +100,13 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
     await expect(page.getByText("No matches yet")).toBeVisible();
     await page.goto("/onboarding");
     await expect(page.getByLabel("First name")).toBeVisible();
+    await expect(page.getByLabel(/Orientation/)).toHaveCount(0);
+    await axe(page, "onboarding");
     const draft = {
       acceptTerms: true,
       name: ["Ada", "Chidi", "Tolu", "Grace"][i],
       dob: "1996-01-12",
       gender: "Woman",
-      orientation: "Straight",
       denomination: "Anglican",
       intents: ["Dating", "Open to relocate"],
       interests: ["Reading"],
@@ -105,7 +124,6 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
       await page.getByLabel("First name").fill("Ada");
       await page.getByLabel("Date of birth").fill("2015-01-01");
       await page.getByLabel("Gender").selectOption("Woman");
-      await page.getByLabel("Orientation").selectOption("Straight");
       await next();
       await expect(page.getByText(/valid birth date/)).toBeVisible();
       await page.getByLabel("Date of birth").fill(draft.dob);
@@ -141,6 +159,7 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
       await expect(
         page.getByRole("heading", { name: "Discover" }),
       ).toBeVisible();
+      await axe(page, "discovery");
     } else {
       for (let n = 0; n < 2; n++) {
         const resp = await page.request.post(baseURL + "/api/member", {
@@ -171,21 +190,30 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
       b = await account(1),
       c = await account(2),
       d = await account(3);
-    const find = async (p: Page, n: string) =>
-      (await api(p, "browse")).cards.find(
-        (r: { name: string }) => r.name === n,
-      );
-    expect(await find(a, "Chidi")).toBeUndefined();
-    expect(await find(b, "Ada")).toBeUndefined();
-    const ada = (await find(c, "Ada")).id,
-      tolu = (await find(a, "Tolu")).id;
-    expect((await api(b, "like", { target: ada })).matched).toBeUndefined();
-    const grace = (await find(a, "Grace")).id,
-      chidi = (await find(d, "Chidi")).id;
     const db = new PrismaClient({
       datasourceUrl: "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
     });
     try {
+      const owners = await db.user.findMany({
+        where: { authId: { in: ids } },
+        select: { id: true, authId: true },
+      });
+      const owner = Object.fromEntries(owners.map((u) => [u.authId, u.id]));
+      ada = owner[ids[0]];
+      chidi = owner[ids[1]];
+      tolu = owner[ids[2]];
+      grace = owner[ids[3]];
+      expect(
+        (await api(a, "browse")).cards.some(
+          (r: { id: string }) => r.id === chidi,
+        ),
+      ).toBe(false);
+      expect(
+        (await api(b, "browse")).cards.some(
+          (r: { id: string }) => r.id === ada,
+        ),
+      ).toBe(false);
+      expect((await api(b, "like", { target: ada })).matched).toBeUndefined();
       const filters = { denomination: "Anglican", intent: "Open to relocate" };
       await db.boost.create({
         data: {
@@ -217,6 +245,7 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
       expect(second.cards[0].id).not.toBe(first.cards[0].id);
       await a.goto("/community");
       await expect(a.getByText("How compatibility works")).toBeVisible();
+      await axe(a, "community");
       await a.goto("/discover");
       await a.getByText("Filter profiles").click();
       await a.locator("select[name=denomination]").selectOption("Anglican");
@@ -330,6 +359,13 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
     expect((await api(c, "chat", { target: ada })).messages[0].text).toBe(
       "Good afternoon",
     );
+    await a.goto("/discover");
+    await btn(a, "Inbox").click();
+    await btn(a, /Chat/).click();
+    await expect(a.getByLabel("Message")).toBeVisible();
+    await axe(a, "chat");
+    await a.goto("/admin");
+    await axe(a, "admin dashboard");
     const media = await (
       await a.request.post(baseURL + "/api/member", {
         multipart: {
@@ -347,8 +383,16 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
       (await api(a, "chat", { target: tolu, image: media.id })).messages.at(-1)
         .image,
     ).toBe(media.id);
-    const attachment = () =>
-      c.request.get(baseURL + "/api/member?attachment=" + media.id);
+    const signed = (await api(c, "chat", { target: ada })).messages.at(
+      -1,
+    ).imageUrl;
+    expect(
+      (
+        await c.request.get(baseURL + "/api/member?attachment=" + media.id)
+      ).ok(),
+    ).toBe(false);
+    expect((await a.request.get(baseURL + signed)).ok()).toBe(false);
+    const attachment = () => c.request.get(baseURL + signed);
     expect((await attachment()).ok()).toBe(true);
     expect(
       (
@@ -433,10 +477,12 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
     await api(d, "redeem", invite);
     expect(await badges(a)).toEqual(["Community Vouched"]);
     await api(a, "privacy", { hide: false });
-    const visible = await find(b, "Ada");
+    const visible = (await api(b, "browse")).cards.find(
+      (r: { id: string }) => r.id === ada,
+    );
     expect(visible).toBeTruthy();
     const photo = () =>
-      b.request.get(baseURL + "/api/member?photo=" + visible.photos[0]);
+      b.request.get(baseURL + visible.photoLinks[visible.photos[0]]);
     expect((await photo()).ok()).toBe(true);
     expect((await api(b, "like", { target: ada })).matched).toBe(false);
     await api(a, "privacy", { hide: true });
@@ -482,7 +528,9 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
     expect(
       (await api(b, "report", { target: ada, reason: "Other" })).ok,
     ).toBeTruthy();
-    expect(await find(c, "Ada")).toBeUndefined();
+    expect(
+      (await api(c, "browse")).cards.some((r: { id: string }) => r.id === ada),
+    ).toBe(false);
     await Promise.all(calls);
     const exported = await accountOp(a, {}, "PUT");
     expect(exported.status()).toBe(200);
@@ -514,7 +562,7 @@ test("mobile onboarding, privacy, matching, chat and independent optional badges
       datasourceUrl: "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
     });
     await db.user.updateMany({
-      where: { authId: { in: ids } },
+      where: { authId: { in: ids.slice(1) } },
       data: { status: "test-retired" },
     });
     await db.$disconnect();

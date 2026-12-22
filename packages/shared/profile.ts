@@ -47,15 +47,6 @@ export const cities = [
   "Greater Toronto Area",
 ] as const;
 export const genders = ["Woman", "Man", "Nonbinary", "Another gender"] as const;
-export const orientations = [
-  "Straight",
-  "Gay",
-  "Lesbian",
-  "Bisexual",
-  "Pansexual",
-  "Other",
-  "Prefer not to say",
-] as const;
 export const questions = [
   "My ideal Sunday…",
   "A value I live by…",
@@ -100,7 +91,6 @@ export const basics = z.object({
   ),
   dob: z.string().refine((x) => age(x) >= 18 && age(x) < 120),
   gender: z.enum(genders),
-  orientation: z.enum(orientations),
 });
 export const form = basics.extend({
   denomination: z.enum(denominations),
@@ -123,7 +113,6 @@ export type Draft = {
   name: string;
   dob: string;
   gender: string;
-  orientation: string;
   denomination: string;
   intents: string[];
   interests: string[];
@@ -136,7 +125,6 @@ export const empty: Draft = {
   name: "",
   dob: "",
   gender: "",
-  orientation: "",
   denomination: "",
   intents: [],
   interests: [],

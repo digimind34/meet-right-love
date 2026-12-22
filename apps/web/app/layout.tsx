@@ -5,6 +5,7 @@ export const metadata = {
   title: "Meet Right Love | Toronto",
   referrer: "same-origin",
 };
+export const dynamic = "force-dynamic";
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en-CA">

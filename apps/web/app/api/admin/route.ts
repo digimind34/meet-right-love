@@ -1,3 +1,4 @@
+import { mediaUrl, checkMedia } from "../../../media-links";
 import { z } from "zod";
 import { db } from "@mrl/db";
 import { client, identity, origin } from "../../../lib";
@@ -90,7 +91,10 @@ export async function POST(req: Request) {
       });
       return reply({
         reports,
-        media,
+        media: media.map((x) => ({
+          ...x,
+          url: mediaUrl(actor, "review", x.id),
+        })),
         signals: signals.filter(
           (x) => x.kind !== "resolved" && !closed.has(x.id),
         ),
@@ -184,7 +188,7 @@ export async function GET(req: Request) {
     const actor = await authorize();
     const row = await members().media.findUniqueOrThrow({
       where: {
-        id: z.uuid().parse(new URL(req.url).searchParams.get("id")),
+        id: checkMedia(actor, "review", new URL(req.url).searchParams),
         state: "review",
       },
     });
