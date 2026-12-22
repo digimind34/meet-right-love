@@ -227,32 +227,52 @@ async function main() {
         privacyBatch.push(Math.round(performance.now() - t));
         assert(rows.length > 0);
       }
-      const candidateConcurrent: number[] = [];
+      const candidateConcurrent: number[] = [],
+        candidateConcurrentFailures: number[] = [],
+        candidateConcurrentErrors: Record<string, number> = {};
       await Promise.all(
         Array.from({ length: 500 }, async () => {
           const t = performance.now();
-          await members().$queryRaw(candidateQuery(ids[0], benchmarkFilters));
-          candidateConcurrent.push(Math.round(performance.now() - t));
+          try {
+            await members().$queryRaw(candidateQuery(ids[0], benchmarkFilters));
+            candidateConcurrent.push(Math.round(performance.now() - t));
+          } catch (error) {
+            candidateConcurrentFailures.push(Math.round(performance.now() - t));
+            const code = String((error as { code?: string }).code || "failed");
+            candidateConcurrentErrors[code] =
+              (candidateConcurrentErrors[code] || 0) + 1;
+          }
         }),
       );
-      const privacyConcurrent: number[] = [];
+      const privacyConcurrent: number[] = [],
+        privacyConcurrentFailures: number[] = [],
+        privacyConcurrentErrors: Record<string, number> = {};
       await Promise.all(
         Array.from({ length: 500 }, async () => {
           const t = performance.now();
-          await privacy(ids[0], {
-            op: "filter",
-            hide: true,
-            targets: (first as { id: string }[]).map(({ id }) => ({
-              id,
-              hideChurch: true,
-            })),
-          });
-          privacyConcurrent.push(Math.round(performance.now() - t));
+          try {
+            await privacy(ids[0], {
+              op: "filter",
+              hide: true,
+              targets: (first as { id: string }[]).map(({ id }) => ({
+                id,
+                hideChurch: true,
+              })),
+            });
+            privacyConcurrent.push(Math.round(performance.now() - t));
+          } catch (error) {
+            privacyConcurrentFailures.push(Math.round(performance.now() - t));
+            const code = String((error as { code?: string }).code || "failed");
+            privacyConcurrentErrors[code] =
+              (privacyConcurrentErrors[code] || 0) + 1;
+          }
         }),
       );
       const chat: number[] = [],
         browse: number[] = [],
-        failures: Record<string, number> = {};
+        failureDurations: number[] = [];
+      let poolTimeoutResponses = 0;
+      const failures: Record<string, number> = {};
       const start = performance.now();
       await Promise.all([members().$disconnect(), db.$disconnect()]);
       const fixture = mkdtempSync(join(tmpdir(), "mrl-load6-"));
@@ -295,6 +315,8 @@ async function main() {
           const data = JSON.parse(result.stdout.trim().split(/\r?\n/).at(-1)!);
           chat.push(...data.chat);
           browse.push(...data.discovery);
+          failureDurations.push(...data.failureDurations);
+          poolTimeoutResponses += data.mapped503;
           for (const [kind, count] of Object.entries(data.failures))
             failures[kind] = (failures[kind] || 0) + Number(count);
         }
@@ -312,17 +334,33 @@ async function main() {
           candidateSql: stats(candidateSql),
           cardPrivacyPipeline: stats(cardPrivacyPipeline),
           privacyBatch: stats(privacyBatch),
-          candidateConcurrent500: stats(candidateConcurrent),
-          privacyConcurrent500: stats(privacyConcurrent),
+          candidateConcurrent500: candidateConcurrent.length
+            ? stats(candidateConcurrent)
+            : undefined,
+          candidateConcurrentFailures: candidateConcurrentFailures.length
+            ? stats(candidateConcurrentFailures)
+            : undefined,
+          candidateConcurrentErrors,
+          privacyConcurrent500: privacyConcurrent.length
+            ? stats(privacyConcurrent)
+            : undefined,
+          privacyConcurrentFailures: privacyConcurrentFailures.length
+            ? stats(privacyConcurrentFailures)
+            : undefined,
+          privacyConcurrentErrors,
           explain: planNodes(explainPlan),
           elapsedMs: Math.round(performance.now() - start),
           chat: stats(chat),
           discovery: stats(browse),
+          failedOperationWait: failureDurations.length
+            ? stats(failureDurations)
+            : undefined,
+          poolTimeoutResponses,
           failures,
           persisted: await seed.message.count(),
         }),
       );
-      assert.equal(chat.length + browse.length, 1000);
+      assert.equal(chat.length + browse.length + failureDurations.length, 1000);
     } finally {
       await Promise.all([members().$disconnect(), db.$disconnect()]);
     }

@@ -31,6 +31,11 @@ import {
 } from "../../../verification";
 import { upload, object } from "../../../moderation";
 import { limit, origin } from "../../../lib";
+import {
+  configuredPoolCapacity,
+  createRequestGate,
+  poolSaturatedResponse,
+} from "@mrl/shared/backpressure";
 const reply = (data: unknown, status = 200) =>
   Response.json(status === 503 ? {} : data, {
     status,
@@ -39,9 +44,14 @@ const reply = (data: unknown, status = 200) =>
       ...(status === 503 ? { "Retry-After": "5" } : {}),
     },
   });
-const closed = () =>
-  reply({ error: "We couldn't complete that safely. Please try again." }, 503);
-export async function GET(req: Request) {
+const closed = () => poolSaturatedResponse();
+const requestGate = createRequestGate(
+  configuredPoolCapacity([
+    process.env.DATABASE_URL,
+    process.env.MEMBER_DATABASE_URL,
+  ]),
+);
+async function get(req: Request) {
   try {
     const user = await current(),
       id = user.id,
@@ -199,7 +209,7 @@ async function save(id: string, raw: unknown) {
   if (!user.dob) await record(id, "consent", "adult profile and terms v1");
   return reply({ ok: true });
 }
-export async function POST(req: Request) {
+async function post(req: Request) {
   try {
     if (req.headers.get("origin") !== origin()) return reply({}, 403);
     const user = await current(),
@@ -320,4 +330,12 @@ export async function POST(req: Request) {
       return reply({ error: "Check the information entered." }, 400);
     return closed();
   }
+}
+
+export function GET(req: Request) {
+  return requestGate(() => get(req));
+}
+
+export function POST(req: Request) {
+  return requestGate(() => post(req));
 }

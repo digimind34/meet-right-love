@@ -1,13 +1,14 @@
 import { sandbox, fixture } from "./sandbox";
 import { PrismaClient, Prisma } from "@prisma/client";
 import { db } from "@mrl/db";
+import { boundedPoolUrl } from "@mrl/shared/backpressure";
 import { client, identity } from "./lib";
 import { createHmac } from "node:crypto";
 const globalDb = globalThis as typeof globalThis & { memberDb?: PrismaClient };
 export function members() {
   if (!process.env.MEMBER_DATABASE_URL) throw Error("Not configured");
   return (globalDb.memberDb ??= new PrismaClient({
-    datasourceUrl: process.env.MEMBER_DATABASE_URL,
+    datasourceUrl: boundedPoolUrl(process.env.MEMBER_DATABASE_URL),
   }));
 }
 export const local = () =>
@@ -45,8 +46,9 @@ export async function privacy(id: string, body: object) {
     .update(raw)
     .digest("hex");
   for (let i = 0; i < 2; i++) {
+    let response: Response;
     try {
-      const response = await fetch(process.env.PRIVACY_URL!, {
+      response = await fetch(process.env.PRIVACY_URL!, {
         method: "POST",
         body: raw,
         headers: { "x-signature": signature },
@@ -54,18 +56,20 @@ export async function privacy(id: string, body: object) {
         signal: AbortSignal.timeout(3000),
         redirect: "error",
       });
-      if (!response.ok) throw Error();
-      const result = await response.json();
-      if (typeof result.ok !== "boolean") throw Error();
-      return result as {
-        ok: boolean;
-        ids?: string[];
-        checked?: number;
-        configured?: boolean;
-      };
     } catch {
       if (i) throw Error("Privacy service unavailable");
+      continue;
     }
+    if (!response.ok) throw Error("Privacy service unavailable");
+    const result = await response.json();
+    if (typeof result.ok !== "boolean")
+      throw Error("Privacy service unavailable");
+    return result as {
+      ok: boolean;
+      ids?: string[];
+      checked?: number;
+      configured?: boolean;
+    };
   }
   throw Error();
 }

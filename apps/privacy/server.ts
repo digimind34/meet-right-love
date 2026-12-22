@@ -7,7 +7,10 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
-const db = new PrismaClient();
+import { boundedPoolUrl } from "@mrl/shared/backpressure";
+const db = new PrismaClient({
+  datasourceUrl: boundedPoolUrl(process.env.DATABASE_URL!),
+});
 const master = Buffer.from(process.env.AFFILIATION_KEY!, "hex"),
   bridge = process.env.PRIVACY_BRIDGE!;
 if (master.length !== 32 || !bridge)
@@ -122,6 +125,7 @@ createServer(async (req, res) => {
     res.end(JSON.stringify({ ok: true, ids, checked: targets.length }));
   } catch {
     res.statusCode = 503;
+    res.setHeader("Retry-After", "3");
     res.end("{}");
   }
 }).listen(Number(process.env.LOCAL_PRIVACY_PORT || 4011), "127.0.0.1");
