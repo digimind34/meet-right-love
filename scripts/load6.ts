@@ -47,7 +47,7 @@ async function main() {
       "packages/db/schema.prisma",
     );
     bootstrap("scripts/local.mjs", "--check");
-    const ids = Array.from({ length: 1000 }, () => randomUUID());
+    const ids = Array.from({ length: 10000 }, () => randomUUID());
     const den = await seed.denomination.create({ data: { slug: "Anglican" } }),
       intent = await seed.intent.create({ data: { slug: "Dating" } });
     await seed.user.createMany({
@@ -126,7 +126,7 @@ async function main() {
     );
     Object.assign(process.env, {
       DATABASE_URL: login("web", 6),
-      MEMBER_DATABASE_URL: login("member", 16),
+      MEMBER_DATABASE_URL: login("member", 48),
       PRIVACY_URL: "http://127.0.0.1:4016",
       PRIVACY_BRIDGE: bridge,
       CHAT_KEY: randomBytes(32).toString("hex"),
@@ -138,12 +138,32 @@ async function main() {
       await delay(1400);
       assert(!service.exitCode);
       await privacy(ids[0], { op: "save", text: "", name: "Sample group" });
+      const serialDiscovery: number[] = [];
+      for (const id of ids.slice(0, 100)) {
+        const start = performance.now();
+        const result = await social(id, "browse", {
+          intent: "Dating",
+          denomination: "Anglican",
+        });
+        assert("cards" in result && result.cards?.length);
+        serialDiscovery.push(Math.round(performance.now() - start));
+      }
+      const serialChat: number[] = [];
+      for (let i = 0; i < 100; i++) {
+        const start = performance.now();
+        const result = await social(ids[0], "chat", {
+          target: ids[250],
+          message: "Local delivery sample " + i,
+        });
+        assert("messages" in result && result.messages?.length);
+        serialChat.push(Math.round(performance.now() - start));
+      }
       const chat: number[] = [],
         browse: number[] = [],
         failures: Record<string, number> = {};
       const start = performance.now();
       await Promise.all(
-        ids.map(async (id, i) => {
+        ids.slice(0, 1000).map(async (id, i) => {
           const writing = i < 500,
             t = performance.now();
           try {
@@ -173,6 +193,9 @@ async function main() {
       console.log(
         JSON.stringify({
           concurrent: 1000,
+          profiles: ids.length,
+          discoverySerial: stats(serialDiscovery),
+          chatSerial: stats(serialChat),
           elapsedMs: Math.round(performance.now() - start),
           chat: stats(chat),
           discovery: stats(browse),
