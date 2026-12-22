@@ -102,13 +102,16 @@ export async function feed(id: string, input: unknown) {
   let cursor: string | null = null;
   for (let page = 0; page < 5; page++) {
     const rows: Candidate[] = await m.$queryRaw(candidateQuery(id, f, after));
+    // The privacy service returns only IDs from this bounded batch. A map keeps
+    // the join linear when a page contains many hidden or incomplete profiles.
     const allowed = await cards(
       id,
       rows.map((x) => x.id),
     );
+    const allowedById = new Map(allowed.map((profile) => [profile.id, profile]));
     for (const row of rows) {
       after = row;
-      const p = allowed.find((v) => v.id === row.id);
+      const p = allowedById.get(row.id);
       if (p) out.push({ ...p, age: row.years, km: row.km, score: row.score });
       if (out.length === f.size) break;
     }

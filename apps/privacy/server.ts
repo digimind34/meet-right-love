@@ -69,8 +69,9 @@ createServer(async (req, res) => {
         },
       },
     });
+    const byUser = new Map(rows.map((row) => [row.userId, row]));
     const read = async (userId: string) => {
-      const row = rows.find((r) => r.userId === userId);
+      const row = byUser.get(userId);
       if (!row) return "";
       if (row.keyVersion !== 1) throw Error();
       const key = open(Buffer.from(row.wrappedKey), master, userId);
